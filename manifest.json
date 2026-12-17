@@ -6,8 +6,8 @@
   "scope": "/WHEAT/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#080809",
-  "theme_color": "#ff4d00",
+  "background_color": "#121012",
+  "theme_color": "#121012",
   "icons": [
     {
       "src": "/WHEAT/icon-192.png",
