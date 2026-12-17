@@ -18,5 +18,15 @@ Notes
 
 - Manifest and service worker are configured for a GitHub Pages project site (`/WHEAT` base).
 - The app includes an in-app Install CTA. Service worker registration allows localhost and HTTPS testing.
+- The app checks `version.json` over the network when it opens, whenever it returns to the foreground, and hourly while open. Increment its `version` value when publishing a release.
+- When a newer version is detected, users can select **Update Now** or **Later**. Updating refreshes the app shell and reloads without clearing saved cards, ministry time, or settings.
+- On the first release with the update checker, users with an already-open older app may need to close and reopen it once so the new service worker can take over. Later releases use the in-app update prompt.
+
+Publishing an update
+
+1. Increment the integer in `version.json` (for example, `"1"` to `"2"`).
+2. Commit and push the app changes and `version.json` together to the `main` branch.
+3. Wait for GitHub Pages to publish. Users will see the update notice the next time their app checks; the check bypasses the service-worker cache.
+4. Users select **Update Now** to install and reload, or **Later** to dismiss that version's notice. Their browser storage is not cleared.
 
 If you want, I can prepare the exact push commands or walk you through using the VS Code/GitHub Desktop UI to publish.

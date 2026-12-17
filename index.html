@@ -600,6 +600,32 @@
   .toast.show{ opacity:1; transform:translate(-50%, 0); }
   .toast.toast-danger{ background:var(--stamp); }
 
+  .update-notice{
+    position:fixed; left:50%; bottom:calc(82px + env(safe-area-inset-bottom));
+    z-index:250; width:min(620px, calc(100vw - 28px)); box-sizing:border-box;
+    display:flex; align-items:center; justify-content:space-between; gap:18px;
+    padding:16px 18px; border:1px solid var(--green); border-radius:14px;
+    background:rgba(26,22,31,.97); color:var(--ink);
+    box-shadow:0 12px 32px rgba(0,0,0,.55); transform:translateX(-50%);
+    font-family:'Inter', sans-serif;
+  }
+  .update-notice[hidden]{ display:none; }
+  .update-notice-copy{ display:flex; flex-direction:column; gap:5px; font-size:13px; }
+  .update-notice-copy strong{ color:var(--green); font-size:14px; }
+  .update-notice-status{ color:var(--ink-soft); font-size:12px; }
+  .update-notice-actions{ display:flex; align-items:center; gap:8px; flex-shrink:0; }
+  .update-notice-actions button{
+    min-height:38px; padding:8px 12px; border-radius:8px; cursor:pointer;
+    font:600 12px 'Inter', sans-serif;
+  }
+  .update-now-btn{ border:1px solid var(--green); background:var(--green); color:#17130d; }
+  .update-now-btn:disabled{ opacity:.65; cursor:wait; }
+  .update-later-btn{ border:1px solid var(--manila-shadow); background:transparent; color:var(--ink-soft); }
+  @media(max-width:560px){
+    .update-notice{ align-items:stretch; flex-direction:column; gap:12px; padding:14px; }
+    .update-notice-actions{ justify-content:flex-end; }
+  }
+
   .global-settings-btn{
     position:fixed; top:calc(14px + env(safe-area-inset-top)); right:14px; z-index:200;
     width:38px; height:38px; border-radius:50%;
@@ -683,6 +709,38 @@
   .day-star.half{
     background: linear-gradient(90deg, var(--green) 50%, rgba(217,164,65,.22) 50%);
     -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .ministry-entry-row{
+    display:grid; grid-template-columns:minmax(150px,1.5fr) minmax(64px,.6fr) minmax(64px,.6fr) auto;
+    gap:8px; align-items:end; margin-bottom:12px;
+  }
+  .ministry-entry-row .field{ margin-bottom:0; }
+  .ministry-entry-row input[type=number]{
+    width:100%; background:rgba(255,255,255,.09); border:1px solid var(--manila-shadow);
+    border-radius:3px; padding:8px; font-size:14px; color:var(--ink);
+  }
+  .ministry-entry-remove{ margin:0 0 2px; }
+  .ministry-day-total{
+    font-family:'Inter', sans-serif; font-size:13px; font-weight:700; color:var(--green-2);
+    text-align:right; margin:12px 0 18px;
+  }
+  .home-ministry-charts{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:12px; }
+  .home-ministry-chart{
+    min-width:0; background:rgba(255,255,255,.04); border:1px solid var(--manila-shadow);
+    border-radius:6px; padding:14px;
+  }
+  .home-ministry-chart h3{
+    font-family:'Inter', sans-serif; font-size:13px; color:var(--ink); margin:0 0 10px;
+  }
+  .home-ministry-chart-body{ position:relative; height:230px; }
+  .home-ministry-empty{
+    display:none; font-family:'Inter', sans-serif; font-size:11px; color:var(--ink-soft);
+    text-align:center; padding-top:80px;
+  }
+  @media (max-width:560px){
+    .home-ministry-charts{ grid-template-columns:1fr; }
+    .ministry-entry-row{ grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }
+    .ministry-entry-row .ministry-type-field{ grid-column:1 / -1; }
   }
 
   .schedule-day-row{
@@ -902,6 +960,24 @@
       <div class="divider"><span>Last 6 Months</span></div>
       <div style="position:relative; height:240px; margin-top:10px;">
         <canvas id="homeChart"></canvas>
+      </div>
+
+      <div class="divider"><span>Ministry Types</span></div>
+      <div class="home-ministry-charts">
+        <div class="home-ministry-chart">
+          <h3>This Month</h3>
+          <div class="home-ministry-chart-body">
+            <canvas id="homeMinistryMonthChart"></canvas>
+            <div class="home-ministry-empty" id="homeMinistryMonthEmpty">No ministry time logged this month.</div>
+          </div>
+        </div>
+        <div class="home-ministry-chart">
+          <h3>This Service Year</h3>
+          <div class="home-ministry-chart-body">
+            <canvas id="homeMinistryYearChart"></canvas>
+            <div class="home-ministry-empty" id="homeMinistryYearEmpty">No ministry time logged this service year.</div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1300,6 +1376,23 @@
         <button type="button" class="add-rv-btn" id="addPresetBtn">+ Add Preset</button>
       </div>
 
+      <div class="divider"><span>Ministry Types</span></div>
+      <div class="settings-section">
+        <p class="settings-hint">Choose the ministry type preselected for new time entries, and add custom types to use in your daily log.</p>
+        <div class="field" style="max-width:360px;">
+          <label for="defaultMinistryType">Default Ministry Type</label>
+          <select id="defaultMinistryType"></select>
+        </div>
+        <div class="field">
+          <label>Custom Ministry Types</label>
+          <div class="link-picker-row">
+            <input type="text" id="customMinistryTypeInput" placeholder="Add a ministry type">
+            <button type="button" class="sp-add-btn" id="addCustomMinistryTypeBtn">+ Add</button>
+          </div>
+          <div class="chipset" id="customMinistryTypesList"></div>
+        </div>
+      </div>
+
       <div class="divider"><span>Service Year</span></div>
 
       <div class="settings-section" style="margin-bottom:0;">
@@ -1392,6 +1485,16 @@
 
 <!-- TOAST NOTIFICATION -->
 <div class="toast" id="appToast"></div>
+<aside class="update-notice" id="updateNotice" role="status" aria-live="polite" hidden>
+  <div class="update-notice-copy">
+    <strong>A new version is available. Would you like to update?</strong>
+    <span class="update-notice-status" id="updateNoticeStatus"></span>
+  </div>
+  <div class="update-notice-actions">
+    <button class="update-now-btn" id="updateNowBtn" type="button">Update Now</button>
+    <button class="update-later-btn" id="updateLaterBtn" type="button">Later</button>
+  </div>
+</aside>
 
 <!-- DELETE CONFIRMATION MODAL -->
 <div class="modal-overlay" id="deleteConfirmOverlay">
@@ -1454,18 +1557,17 @@
 
 <!-- DAY ENTRY MODAL -->
 <div class="modal-overlay" id="dayModalOverlay">
-  <div class="modal">
+  <div class="modal" style="max-width:500px;">
     <div class="modal-head">
       <h3 id="modalDateLabel">Date</h3>
       <button type="button" class="modal-close" id="modalCloseBtn">×</button>
     </div>
     <div class="modal-body">
       <div class="field">
-        <label>Time Logged</label>
-        <div class="hm-row">
-          <input type="number" id="modalHours" min="0" max="23" placeholder="0"><span class="hm-label">hrs</span>
-          <input type="number" id="modalMinutes" min="0" max="59" placeholder="0"><span class="hm-label">min</span>
-        </div>
+        <label>Ministry Time</label>
+        <div id="ministryEntries"></div>
+        <button type="button" class="add-rv-btn" id="addMinistryEntryBtn">+ Add Ministry Type</button>
+        <div class="ministry-day-total" id="ministryDayTotal">Daily total: 0h 0m</div>
       </div>
       <div class="field">
         <label>Notes</label>
@@ -1492,7 +1594,37 @@
 
   const CIRCUMSTANCES = ["Single","Married","Widow","Kids","Pets","Retired","Divorced"];
   const AGE_GROUPS = ["Under 5","5-10","11-15","16-20","21-25","26-30","31-40","41-50","51-60","61-70","71+"];
-  const CULTURAL_PRESETS = ["Caucasian","Black","Asian","Hispanic/Latino","Native American","Pacific Islander","Middle Eastern","South Asian","Multiracial","Other…"];
+  const CULTURAL_PRESETS = ["Caucasian","Black","Asian","Hispanic/Latino","Native American","Pacific Islander","Middle Eastern","South Asian","Multiracial"];
+  const MINISTRY_TYPES = ["Door to Door","Letter Witnessing","Phone Witnessing","SMPW","Prison Witnessing"];
+  let customCircumstances = [];
+  let customCulturalBackgrounds = [];
+
+  function normalizeCustomOptions(values, presets){
+    if(!Array.isArray(values)) return [];
+    return [...new Set(values.map(value=>String(value || '').trim()).filter(value=>value && !presets.includes(value)))];
+  }
+  function registerContactCustomOptions(c){
+    const circumstances = Array.isArray(c.circumstance) ? c.circumstance : (c.circumstance ? [c.circumstance] : []);
+    const culturalBackgrounds = Array.isArray(c.culturalBackgrounds)
+      ? c.culturalBackgrounds
+      : (Array.isArray(c.culturalBackground) ? c.culturalBackground : (c.culturalBackground ? [c.culturalBackground] : []));
+    customCircumstances = normalizeCustomOptions([...customCircumstances, ...circumstances], CIRCUMSTANCES);
+    customCulturalBackgrounds = normalizeCustomOptions([...customCulturalBackgrounds, ...culturalBackgrounds], CULTURAL_PRESETS);
+  }
+  async function loadCustomDemographicOptions(){
+    const [circumstancesValue, culturalBackgroundsValue] = await Promise.all([
+      storageGet('custom-circumstances'),
+      storageGet('custom-cultural-backgrounds')
+    ]);
+    try{ customCircumstances = normalizeCustomOptions(circumstancesValue ? JSON.parse(circumstancesValue) : [], CIRCUMSTANCES); }
+    catch(e){ customCircumstances = []; }
+    try{ customCulturalBackgrounds = normalizeCustomOptions(culturalBackgroundsValue ? JSON.parse(culturalBackgroundsValue) : [], CULTURAL_PRESETS); }
+    catch(e){ customCulturalBackgrounds = []; }
+  }
+  async function saveCustomDemographicOptions(){
+    await storageSet('custom-circumstances', JSON.stringify(customCircumstances));
+    await storageSet('custom-cultural-backgrounds', JSON.stringify(customCulturalBackgrounds));
+  }
 
   // ---- collapsible card sections (persisted so the layout stays how you left it) ----
   const CARD_SECTIONS = ["Interest","Bible Study","Mood","Demographic Info","Address Info","Map","Return Visits","Notes"];
@@ -1531,6 +1663,7 @@
   }
   function wireSectionToggles(card){
     card.querySelectorAll('.section-header').forEach(header=>{
+      if(header.dataset.modalSection) return;
       header.addEventListener('click', ()=>{
         const name = header.dataset.section;
         const body = header.nextElementSibling;
@@ -1545,7 +1678,7 @@
     const collapseBtn = card.querySelector('#collapseAllBtn');
     if(expandBtn){
       expandBtn.addEventListener('click', ()=>{
-        card.querySelectorAll('.section-header').forEach(header=>{
+        card.querySelectorAll('.section-header:not([data-modal-section])').forEach(header=>{
           sectionCollapsed[header.dataset.section] = false;
           header.classList.remove('collapsed');
           header.nextElementSibling.classList.remove('collapsed');
@@ -1555,7 +1688,7 @@
     }
     if(collapseBtn){
       collapseBtn.addEventListener('click', ()=>{
-        card.querySelectorAll('.section-header').forEach(header=>{
+        card.querySelectorAll('.section-header:not([data-modal-section])').forEach(header=>{
           sectionCollapsed[header.dataset.section] = true;
           header.classList.add('collapsed');
           header.nextElementSibling.classList.add('collapsed');
@@ -1733,6 +1866,8 @@
     return {
       id: uid(),
       name: "",
+      firstName: "",
+      lastName: "",
       returnProvidedBy: "",
       gender: "",
       interestLevel: null,
@@ -1740,6 +1875,7 @@
       ageGroup: "",
       circumstance: [],
       culturalBackground: "",
+      culturalBackgrounds: [],
       religiousBackground: "",
       occupation: "",
       dateFirstContacted: "",
@@ -1945,7 +2081,8 @@
       const keysToClear = [
         'rv-index', 'time-entries', 'time-settings', 'time-schedule',
         'monthly-manual-totals', 'map-settings', 'map-location-mode',
-        'card-section-collapse', 'schedule-presets'
+        'card-section-collapse', 'schedule-presets',
+        'custom-circumstances', 'custom-cultural-backgrounds'
       ];
       for(const key of keysToClear){
         await storageDelete(key);
@@ -2520,7 +2657,11 @@
     const payload = {
       exportedAt: new Date().toISOString(),
       order: order,
-      contacts: order.map(id => contacts[id])
+      contacts: order.map(id => contacts[id]),
+      demographicOptions: {
+        circumstances: customCircumstances,
+        culturalBackgrounds: customCulturalBackgrounds
+      }
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
     const url = URL.createObjectURL(blob);
@@ -2550,19 +2691,33 @@
         const mode = confirm(
           `Found ${incoming.length} card(s) in this backup.\n\nOK = merge with current cards\nCancel = replace all current cards`
         ) ? 'merge' : 'replace';
+        const incomingOptions = payload.demographicOptions || {};
 
         if(mode === 'replace'){
           contacts = {};
           order = [];
+          customCircumstances = normalizeCustomOptions(incomingOptions.circumstances, CIRCUMSTANCES);
+          customCulturalBackgrounds = normalizeCustomOptions(incomingOptions.culturalBackgrounds, CULTURAL_PRESETS);
+        } else {
+          customCircumstances = normalizeCustomOptions(
+            [...customCircumstances, ...(Array.isArray(incomingOptions.circumstances) ? incomingOptions.circumstances : [])],
+            CIRCUMSTANCES
+          );
+          customCulturalBackgrounds = normalizeCustomOptions(
+            [...customCulturalBackgrounds, ...(Array.isArray(incomingOptions.culturalBackgrounds) ? incomingOptions.culturalBackgrounds : [])],
+            CULTURAL_PRESETS
+          );
         }
         incoming.forEach(c => {
           if(!c || !c.id) return;
           contacts[c.id] = c;
           if(!order.includes(c.id)) order.unshift(c.id);
+          registerContactCustomOptions(c);
         });
 
         await persistIndex();
         for(const c of incoming){ await storageSet('rv-contact:' + c.id, JSON.stringify(c)); }
+        await saveCustomDemographicOptions();
 
         activeId = null;
         showFullList = false;
@@ -2607,6 +2762,21 @@
 
   // ---------- card rendering ----------
   function renderCard(c){
+    if(!c.firstName && !c.lastName && c.name){
+      const nameParts = c.name.trim().split(/\s+/);
+      c.firstName = nameParts.shift() || '';
+      c.lastName = nameParts.join(' ');
+    }
+    c.firstName = c.firstName || '';
+    c.lastName = c.lastName || '';
+    c.name = [c.firstName, c.lastName].filter(Boolean).join(' ').trim();
+    if(!Array.isArray(c.circumstance)) c.circumstance = c.circumstance ? [c.circumstance] : [];
+    if(!Array.isArray(c.culturalBackgrounds)){
+      c.culturalBackgrounds = Array.isArray(c.culturalBackground)
+        ? c.culturalBackground.slice()
+        : (c.culturalBackground ? [c.culturalBackground] : []);
+    }
+    c.culturalBackground = c.culturalBackgrounds.join(', ');
     c.initialScriptures = toScriptureList(c.initialScriptures);
     c.returnVisits.forEach(rv => { rv.scriptures = toScriptureList(rv.scriptures); });
 
@@ -2619,9 +2789,17 @@
 
       <div class="card-top">
         <div class="name-field">
-          <label for="f-name">Name</label>
-          <div style="display:flex; align-items:center; gap:8px;">
-            <input id="f-name" type="text" placeholder="Full name" value="${escapeHtml(c.name)}" style="flex:1;">
+          <div style="display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:flex-end; gap:12px; flex:1; min-width:220px;">
+              <div style="flex:1;">
+                <label for="f-firstname">First Name</label>
+                <input id="f-firstname" type="text" placeholder="First name" aria-label="First Name" value="${escapeHtml(c.firstName)}">
+              </div>
+              <div style="flex:1;">
+                <label for="f-lastname">Last Name</label>
+                <input id="f-lastname" type="text" placeholder="Last name" aria-label="Last Name" value="${escapeHtml(c.lastName)}">
+              </div>
+            </div>
             <span id="nameStar" class="star-badge" title="Honest, Humble, Hungry" style="display:${THREE_HS.every(h=>c.threeHs.includes(h)) ? 'inline' : 'none'};">⭐</span>
             <button type="button" class="drive-btn-mini" id="driveBtn" title="Drive here" aria-label="Drive here" style="width:34px; height:30px; font-size:15px;">🚗</button>
             <button type="button" class="drive-btn-mini" id="delegateBtn" title="Delegate this return visit" aria-label="Delegate this return visit" style="width:34px; height:30px; font-size:15px;">🤝</button>
@@ -2702,22 +2880,24 @@
         <div class="field" style="margin-bottom:16px;">
           <label>Current Circumstance</label>
           <div class="chipset" id="circChips">
-            ${CIRCUMSTANCES.map(x=>`<button type="button" class="chip ${c.circumstance.includes(x)?'on':''}" data-c="${x}">${x}</button>`).join('')}
+            ${CIRCUMSTANCES.map(x=>`<button type="button" class="chip ${c.circumstance.includes(x)?'on':''}" data-c="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}
+            ${customCircumstances.map(x=>`<button type="button" class="chip ${c.circumstance.includes(x)?'on':''}" data-c="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}
+          </div>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <input type="text" id="f-custom-circumstance" placeholder="Add a custom circumstance" style="flex:1; min-width:0; background:rgba(255,255,255,.07); border:1px solid var(--manila-shadow); border-radius:3px; padding:8px 9px; font-size:13.5px; color:var(--ink);">
+            <button type="button" class="sp-add-btn" id="addCircumstanceBtn">+ Add</button>
           </div>
         </div>
 
         <div class="field" style="margin-bottom:16px;">
           <label>Cultural Background</label>
           <div class="chipset" id="cultureChips">
-            ${CULTURAL_PRESETS.map(p => {
-              const isOther = p === 'Other…';
-              const isCulturalOther = c.culturalBackground && !CULTURAL_PRESETS.slice(0,-1).includes(c.culturalBackground);
-              const isOn = isOther ? isCulturalOther : (c.culturalBackground === p);
-              return `<button type="button" class="chip ${isOn?'on':''}" data-culture="${p}">${p}</button>`;
-            }).join('')}
+            ${CULTURAL_PRESETS.map(p=>`<button type="button" class="chip ${c.culturalBackgrounds.includes(p)?'on':''}" data-culture="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('')}
+            ${customCulturalBackgrounds.map(x=>`<button type="button" class="chip ${c.culturalBackgrounds.includes(x)?'on':''}" data-culture="${escapeHtml(x)}">${escapeHtml(x)}</button>`).join('')}
           </div>
-          <div id="cultureOtherField" style="margin-top:8px; display:${(c.culturalBackground && !CULTURAL_PRESETS.slice(0,-1).includes(c.culturalBackground)) ? 'block':'none'};">
-            <input type="text" id="f-culture-other" placeholder="Enter cultural background" value="${escapeHtml((c.culturalBackground && !CULTURAL_PRESETS.slice(0,-1).includes(c.culturalBackground)) ? c.culturalBackground : '')}" style="width:100%; background:rgba(255,255,255,.07); border:1px solid var(--manila-shadow); border-radius:3px; padding:8px 9px; font-size:13.5px; color:var(--ink);">
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <input type="text" id="f-custom-culture" placeholder="Add a custom cultural background" style="flex:1; min-width:0; background:rgba(255,255,255,.07); border:1px solid var(--manila-shadow); border-radius:3px; padding:8px 9px; font-size:13.5px; color:var(--ink);">
+            <button type="button" class="sp-add-btn" id="addCultureBtn">+ Add</button>
           </div>
         </div>
 
@@ -2816,6 +2996,88 @@
     `;
 
     stageInner.appendChild(card);
+
+    // Keep these larger card sections in focused dialogs rather than inline.
+    ['Demographic Info', 'Address Info', 'Return Visits', 'Notes'].forEach(name=>{
+      const header = Array.from(card.querySelectorAll('.section-header'))
+        .find(el=>el.dataset.section === name);
+      if(!header) return;
+      const sectionBody = header.nextElementSibling;
+      const overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      overlay.innerHTML = `
+        <div class="modal" style="max-width:560px;">
+          <div class="modal-head">
+            <h3>${name}</h3>
+            <button type="button" class="modal-close" aria-label="Close ${name}">×</button>
+          </div>
+          <div class="modal-body"></div>
+        </div>
+      `;
+      const modalBody = overlay.querySelector('.modal-body');
+      while(sectionBody.firstChild) modalBody.appendChild(sectionBody.firstChild);
+      card.appendChild(overlay);
+
+      header.dataset.modalSection = 'true';
+      header.classList.remove('collapsed');
+      header.querySelector('.chevron').textContent = '↗';
+      sectionBody.classList.remove('collapsed');
+      sectionBody.innerHTML = `<button type="button" class="chip">Open ${name}</button>`;
+
+      const closeModal = ()=>overlay.classList.remove('open');
+      const openModal = ()=>overlay.classList.add('open');
+      header.addEventListener('click', openModal);
+      sectionBody.querySelector('button').addEventListener('click', openModal);
+      overlay.querySelector('.modal-close').addEventListener('click', closeModal);
+      overlay.addEventListener('click', e=>{ if(e.target === overlay) closeModal(); });
+    });
+
+    const addRvModal = document.createElement('div');
+    addRvModal.className = 'modal-overlay';
+    addRvModal.id = 'addRvModal';
+    addRvModal.innerHTML = `
+      <div class="modal" style="max-width:480px;">
+        <div class="modal-head">
+          <h3>New Return Visit</h3>
+          <button type="button" class="modal-close" id="addRvModalCloseBtn" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="row g2">
+            <div class="field"><label>Date</label><input type="date" id="addRvDate"></div>
+            <div class="field">
+              <label>Person's Mood</label>
+              <div class="chipset" id="addRvMoodChips">
+                ${MOODS.map(x=>`<button type="button" class="chip mood" data-rv-mood="${x}">${x}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:14px;">
+            <label>Scripture(s) Shared</label>
+            <div class="scripture-picker" id="addRvScripturePicker">
+              <div class="scripture-picker-row">
+                <select class="sp-book"></select>
+                <select class="sp-chapter"></select>
+                <input type="number" class="sp-verse-start" min="1" placeholder="Verse">
+                <span class="sp-dash">–</span>
+                <input type="number" class="sp-verse-end" min="1" placeholder="to">
+                <button type="button" class="sp-add-btn">+ Add</button>
+              </div>
+              <div class="scripture-chips"></div>
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Publication / Topic Discussed</label>
+            <textarea rows="2" id="addRvTopic" placeholder="Publication or topic"></textarea>
+          </div>
+        </div>
+        <div class="modal-foot" style="justify-content:flex-end;">
+          <button type="button" class="chip" id="addRvCancelBtn">Cancel</button>
+          <button type="button" class="save-card-btn" id="addRvSaveBtn">Add Return Visit</button>
+        </div>
+      </div>
+    `;
+    card.appendChild(addRvModal);
+
     wireSectionToggles(card);
 
     // wire up autogrow for all textareas
@@ -2825,6 +3087,12 @@
       card.querySelector('#initScripturePicker'),
       () => c.initialScriptures,
       (list) => { c.initialScriptures = list; scheduleSave(c.id); }
+    );
+    let addRvDraft = blankRV();
+    initScripturePicker(
+      card.querySelector('#addRvScripturePicker'),
+      () => addRvDraft.scriptures,
+      (list) => { addRvDraft.scriptures = list; }
     );
 
     // links
@@ -2862,7 +3130,6 @@
       const el = card.querySelector(selector);
       el.addEventListener('input', ()=>{ c[key] = el.value; scheduleSave(c.id); if(key==='name') updateIndexRowLive(); });
     };
-    bindText('#f-name','name');
     bindText('#f-provider','returnProvidedBy');
     bindText('#f-age','age');
     bindText('#f-occupation','occupation');
@@ -2880,6 +3147,18 @@
 
     function updateIndexRowLive(){ renderIndex(searchInput.value); }
 
+    const firstNameInput = card.querySelector('#f-firstname');
+    const lastNameInput = card.querySelector('#f-lastname');
+    const updateContactName = ()=>{
+      c.firstName = firstNameInput.value;
+      c.lastName = lastNameInput.value;
+      c.name = [c.firstName, c.lastName].map(name=>name.trim()).filter(Boolean).join(' ');
+      scheduleSave(c.id);
+      updateIndexRowLive();
+    };
+    firstNameInput.addEventListener('input', updateContactName);
+    lastNameInput.addEventListener('input', updateContactName);
+
     // gender
     card.querySelectorAll('#genderChips .chip').forEach(btn=>{
       btn.addEventListener('click', ()=>{
@@ -2889,15 +3168,40 @@
       });
     });
 
-    // circumstance (multi)
-    card.querySelectorAll('#circChips .chip').forEach(btn=>{
-      btn.addEventListener('click', ()=>{
-        const v = btn.dataset.c;
-        if(c.circumstance.includes(v)) c.circumstance = c.circumstance.filter(x=>x!==v);
-        else c.circumstance.push(v);
-        btn.classList.toggle('on');
-        scheduleSave(c.id);
-      });
+    // circumstances (multiple selections, including custom values)
+    const circumstanceChips = card.querySelector('#circChips');
+    const circumstanceInput = card.querySelector('#f-custom-circumstance');
+    function renderCircumstanceChips(){
+      circumstanceChips.innerHTML = [
+        ...CIRCUMSTANCES.map(x=>`<button type="button" class="chip ${c.circumstance.includes(x)?'on':''}" data-c="${escapeHtml(x)}">${escapeHtml(x)}</button>`),
+        ...customCircumstances.map(x=>`<button type="button" class="chip ${c.circumstance.includes(x)?'on':''}" data-c="${escapeHtml(x)}">${escapeHtml(x)}</button>`)
+      ].join('');
+    }
+    circumstanceChips.addEventListener('click', e=>{
+      const btn = e.target.closest('[data-c]');
+      if(!btn) return;
+      const value = btn.dataset.c;
+      c.circumstance = c.circumstance.includes(value)
+        ? c.circumstance.filter(x=>x!==value)
+        : [...c.circumstance, value];
+      renderCircumstanceChips();
+      scheduleSave(c.id);
+    });
+    const addCircumstance = async ()=>{
+      const value = circumstanceInput.value.trim();
+      if(!value) return;
+      if(!CIRCUMSTANCES.includes(value) && !customCircumstances.includes(value)){
+        customCircumstances.push(value);
+        await saveCustomDemographicOptions();
+      }
+      if(!c.circumstance.includes(value)) c.circumstance.push(value);
+      circumstanceInput.value = '';
+      renderCircumstanceChips();
+      scheduleSave(c.id);
+    };
+    card.querySelector('#addCircumstanceBtn').addEventListener('click', addCircumstance);
+    circumstanceInput.addEventListener('keydown', e=>{
+      if(e.key === 'Enter'){ e.preventDefault(); addCircumstance(); }
     });
 
     // age group (single)
@@ -2909,29 +3213,48 @@
       });
     });
 
-    // cultural background (single preset, or Other with custom text)
-    const cultureOtherField = card.querySelector('#cultureOtherField');
-    const cultureOtherInput = card.querySelector('#f-culture-other');
-    card.querySelectorAll('#cultureChips .chip').forEach(btn=>{
-      btn.addEventListener('click', ()=>{
-        const val = btn.dataset.culture;
-        if(val === 'Other…'){
-          cultureOtherField.style.display = 'block';
-          c.culturalBackground = cultureOtherInput.value.trim();
-          cultureOtherInput.focus();
-        } else {
-          cultureOtherField.style.display = 'none';
-          c.culturalBackground = (c.culturalBackground === val) ? '' : val;
-        }
-        card.querySelectorAll('#cultureChips .chip').forEach(b=>{
-          b.classList.toggle('on', b.dataset.culture === 'Other…' ? (cultureOtherField.style.display === 'block') : (b.dataset.culture === c.culturalBackground));
-        });
-        scheduleSave(c.id);
-      });
-    });
-    cultureOtherInput.addEventListener('input', ()=>{
-      c.culturalBackground = cultureOtherInput.value.trim();
+    // cultural backgrounds (multiple selections, including custom values)
+    const cultureChips = card.querySelector('#cultureChips');
+    const cultureInput = card.querySelector('#f-custom-culture');
+    function renderCultureChips(){
+      cultureChips.innerHTML = [
+        ...CULTURAL_PRESETS.map(value=>`<button type="button" class="chip ${c.culturalBackgrounds.includes(value)?'on':''}" data-culture="${escapeHtml(value)}">${escapeHtml(value)}</button>`),
+        ...customCulturalBackgrounds.map(value=>`<button type="button" class="chip ${c.culturalBackgrounds.includes(value)?'on':''}" data-culture="${escapeHtml(value)}">${escapeHtml(value)}</button>`)
+      ].join('');
+    }
+    const syncCulturalBackground = ()=>{
+      c.culturalBackground = c.culturalBackgrounds.join(', ');
       scheduleSave(c.id);
+    };
+    cultureChips.addEventListener('click', e=>{
+      const btn = e.target.closest('[data-culture]');
+      if(!btn) return;
+      const value = btn.dataset.culture;
+      c.culturalBackgrounds = c.culturalBackgrounds.includes(value)
+        ? c.culturalBackgrounds.filter(x=>x!==value)
+        : [...c.culturalBackgrounds, value];
+      syncCulturalBackground();
+      renderCultureChips();
+    });
+    const addCulture = async ()=>{
+      const value = cultureInput.value.trim();
+      if(!value) return;
+      if(!CULTURAL_PRESETS.includes(value) && !customCulturalBackgrounds.includes(value)){
+        customCulturalBackgrounds.push(value);
+        await saveCustomDemographicOptions();
+      }
+      if(!c.culturalBackgrounds.includes(value)){
+        c.culturalBackgrounds.push(value);
+        syncCulturalBackground();
+      } else {
+        scheduleSave(c.id);
+      }
+      cultureInput.value = '';
+      renderCultureChips();
+    };
+    card.querySelector('#addCultureBtn').addEventListener('click', addCulture);
+    cultureInput.addEventListener('keydown', e=>{
+      if(e.key === 'Enter'){ e.preventDefault(); addCulture(); }
     });
 
     // three h's (multi)
@@ -3086,13 +3409,34 @@
     // return visits
     renderRVList();
     card.querySelector('#addRvBtn').addEventListener('click', ()=>{
-      c.returnVisits.push(blankRV());
+      addRvDraft = blankRV();
+      card.querySelector('#addRvDate').value = addRvDraft.date;
+      card.querySelector('#addRvTopic').value = addRvDraft.topic;
+      card.querySelectorAll('[data-rv-mood]').forEach(btn=>btn.classList.remove('on'));
+      card.querySelector('#addRvScripturePicker .scripture-chips').innerHTML = '<span class="scripture-empty">No scriptures added yet.</span>';
+      card.querySelector('#addRvModal').classList.add('open');
+      setTimeout(()=>card.querySelector('#addRvDate').focus(), 50);
+    });
+    const closeAddRvModal = ()=>addRvModal.classList.remove('open');
+    card.querySelector('#addRvModalCloseBtn').addEventListener('click', closeAddRvModal);
+    card.querySelector('#addRvCancelBtn').addEventListener('click', closeAddRvModal);
+    addRvModal.addEventListener('click', e=>{ if(e.target === addRvModal) closeAddRvModal(); });
+    card.querySelector('#addRvDate').addEventListener('input', e=>{ addRvDraft.date = e.target.value; });
+    card.querySelector('#addRvTopic').addEventListener('input', e=>{ addRvDraft.topic = e.target.value; });
+    card.querySelectorAll('[data-rv-mood]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        addRvDraft.mood = addRvDraft.mood === btn.dataset.rvMood ? '' : btn.dataset.rvMood;
+        card.querySelectorAll('[data-rv-mood]').forEach(moodBtn=>{
+          moodBtn.classList.toggle('on', moodBtn.dataset.rvMood === addRvDraft.mood);
+        });
+      });
+    });
+    card.querySelector('#addRvSaveBtn').addEventListener('click', ()=>{
+      c.returnVisits.push(addRvDraft);
       scheduleSave(c.id);
       renderRVList();
       updateIndexRowLive();
-      const entries = card.querySelectorAll('.rv-entry');
-      const last = entries[entries.length-1];
-      if(last){ last.scrollIntoView({behavior:'smooth', block:'center'}); const d = last.querySelector('input[type=date]'); if(d) d.focus(); }
+      closeAddRvModal();
     });
 
     function renderRVList(){
@@ -3218,7 +3562,7 @@
     navBtns.forEach(b => b.classList.toggle('active', b.dataset.view === name));
     if(name === 'home') renderHome();
     if(name === 'time') renderCalendar();
-    if(name === 'settings'){ renderRoleList(); renderPresetList(); renderHomeStatus(); }
+    if(name === 'settings'){ renderRoleList(); renderPresetList(); renderMinistrySettings(); renderHomeStatus(); }
     if(name === 'map') renderMapTab();
   }
   navBtns.forEach(b => b.addEventListener('click', ()=> showView(b.dataset.view)));
@@ -3228,11 +3572,36 @@
   // TIME TRACKING STATE
   // =========================================================
   let timeEntries = {};
-  let timeSettings = { roles: [], activeRoleId: null, yearStart:{month:1, day:1}, yearEnd:{month:12, day:31} };
+  let timeSettings = {
+    roles: [], activeRoleId: null, yearStart:{month:1, day:1}, yearEnd:{month:12, day:31},
+    defaultMinistryType: MINISTRY_TYPES[0], customMinistryTypes: []
+  };
   let schedule = { mode: 'off', weekly: {0:0,1:0,2:0,3:0,4:0,5:0,6:0}, monthlyDaily: 0, weeklyFlatTotal: 0 };
   let schedulePresets = []; // [{ id, name, mode, weekly, monthlyDaily, weeklyFlatTotal }]
   let displayed = (()=>{ const d = new Date(); return { year:d.getFullYear(), month:d.getMonth() }; })();
   let openEntryKey = null;
+
+  function ministryTypeOptions(){
+    return [...MINISTRY_TYPES, ...(timeSettings.customMinistryTypes || [])];
+  }
+  function activityMinutes(activity){
+    return (parseInt(activity.hours, 10) || 0) * 60 + (parseInt(activity.minutes, 10) || 0);
+  }
+  function entryActivities(entry){
+    if(Array.isArray(entry.activities)){
+      return entry.activities.map(activity=>({
+        type: activity.type || MINISTRY_TYPES[0],
+        hours: parseInt(activity.hours, 10) || 0,
+        minutes: parseInt(activity.minutes, 10) || 0
+      }));
+    }
+    const minutes = (parseInt(entry.hours, 10) || 0) * 60 + (parseInt(entry.minutes, 10) || 0);
+    return minutes ? [{ type: MINISTRY_TYPES[0], hours: Math.floor(minutes/60), minutes: minutes%60 }] : [];
+  }
+  function timeEntryTotalMinutes(entry){
+    if(Array.isArray(entry.activities)) return entry.activities.reduce((total, activity)=>total + activityMinutes(activity), 0);
+    return (parseInt(entry.hours, 10) || 0) * 60 + (parseInt(entry.minutes, 10) || 0);
+  }
 
   async function loadTimeData(){
     const eVal = await storageGet('time-entries');
@@ -3243,11 +3612,32 @@
       if(sVal){
         const parsed = JSON.parse(sVal);
         timeSettings = Object.assign(
-          { roles: [], activeRoleId: null, yearStart:{month:1,day:1}, yearEnd:{month:12,day:31} },
+          {
+            roles: [], activeRoleId: null, yearStart:{month:1,day:1}, yearEnd:{month:12,day:31},
+            defaultMinistryType: MINISTRY_TYPES[0], customMinistryTypes: []
+          },
           parsed
         );
       }
     }catch(e){ /* keep defaults */ }
+    timeSettings.customMinistryTypes = Array.isArray(timeSettings.customMinistryTypes)
+      ? [...new Set(timeSettings.customMinistryTypes.map(type=>String(type || '').trim()).filter(type=>type && !MINISTRY_TYPES.includes(type)))]
+      : [];
+    if(!ministryTypeOptions().includes(timeSettings.defaultMinistryType)){
+      timeSettings.defaultMinistryType = MINISTRY_TYPES[0];
+    }
+    let foundSavedMinistryType = false;
+    Object.values(timeEntries).forEach(entry=>{
+      if(!Array.isArray(entry.activities)) return;
+      entry.activities.forEach(activity=>{
+        const type = String(activity.type || '').trim();
+        if(type && !MINISTRY_TYPES.includes(type) && !timeSettings.customMinistryTypes.includes(type)){
+          timeSettings.customMinistryTypes.push(type);
+          foundSavedMinistryType = true;
+        }
+      });
+    });
+    if(foundSavedMinistryType) await saveTimeSettings();
 
     const schedVal = await storageGet('time-schedule');
     try{
@@ -3331,7 +3721,7 @@
     for(let d=1; d<=daysInMonth; d++){
       const k = dateKey(year, month, d);
       const e = timeEntries[k];
-      if(e) total += (parseInt(e.hours)||0)*60 + (parseInt(e.minutes)||0);
+      if(e) total += timeEntryTotalMinutes(e);
     }
     return total;
   }
@@ -3401,7 +3791,7 @@
       const dt = new Date(y, m-1, d);
       if(dt >= start && dt <= end){
         const e = timeEntries[k];
-        total += (parseInt(e.hours)||0)*60 + (parseInt(e.minutes)||0);
+        total += timeEntryTotalMinutes(e);
       }
     });
     return total;
@@ -3524,7 +3914,7 @@
     for(let d=1; d<=daysInMonth; d++){
       const k = dateKey(year, month, d);
       const entry = timeEntries[k];
-      const loggedMin = entry ? (parseInt(entry.hours)||0)*60 + (parseInt(entry.minutes)||0) : 0;
+      const loggedMin = entry ? timeEntryTotalMinutes(entry) : 0;
       const plannedMin = plannedMinutesForDate(year, month, d);
       const star = starForDay(plannedMin, loggedMin);
       const cell = document.createElement('button');
@@ -3599,23 +3989,69 @@
   // =========================================================
   const dayModalOverlay = document.getElementById('dayModalOverlay');
   const modalDateLabel = document.getElementById('modalDateLabel');
-  const modalHours = document.getElementById('modalHours');
-  const modalMinutes = document.getElementById('modalMinutes');
   const modalNotes = document.getElementById('modalNotes');
   const modalDeleteBtn = document.getElementById('modalDeleteBtn');
+  const ministryEntriesEl = document.getElementById('ministryEntries');
+  const ministryDayTotal = document.getElementById('ministryDayTotal');
 
   function openDayModal(key){
     openEntryKey = key;
     const [y,m,d] = key.split('-').map(Number);
     modalDateLabel.textContent = `${MONTH_NAMES[m-1]} ${d}, ${y}`;
     const entry = timeEntries[key];
-    modalHours.value = entry ? (entry.hours || 0) : '';
-    modalMinutes.value = entry ? (entry.minutes || 0) : '';
+    const activities = entry ? entryActivities(entry) : [];
+    renderMinistryEntries(activities.length ? activities : [{
+      type: timeSettings.defaultMinistryType, hours: '', minutes: ''
+    }]);
     modalNotes.value = entry ? (entry.notes || '') : '';
     autogrow(modalNotes);
     modalDeleteBtn.style.display = entry ? 'inline-block' : 'none';
     dayModalOverlay.classList.add('open');
-    setTimeout(()=> modalHours.focus(), 50);
+    setTimeout(()=> ministryEntriesEl.querySelector('.ministry-hours')?.focus(), 50);
+  }
+
+  function renderMinistryEntries(activities){
+    ministryEntriesEl.innerHTML = '';
+    const options = ministryTypeOptions();
+    activities.forEach(activity=>{
+      const row = document.createElement('div');
+      row.className = 'ministry-entry-row';
+      row.innerHTML = `
+        <div class="field ministry-type-field">
+          <label>Ministry Type</label>
+          <select data-ministry-type>${options.map(type=>`<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`).join('')}</select>
+        </div>
+        <div class="field">
+          <label>Hours</label>
+          <input type="number" class="ministry-hours" min="0" max="23" placeholder="0" value="${activity.hours || ''}">
+        </div>
+        <div class="field">
+          <label>Minutes</label>
+          <input type="number" class="ministry-minutes" min="0" max="59" placeholder="0" value="${activity.minutes || ''}">
+        </div>
+        <button type="button" class="delete-btn ministry-entry-remove" aria-label="Remove ministry time">×</button>
+      `;
+      ministryEntriesEl.appendChild(row);
+      const typeSelect = row.querySelector('[data-ministry-type]');
+      typeSelect.value = options.includes(activity.type) ? activity.type : timeSettings.defaultMinistryType;
+      row.querySelectorAll('input').forEach(input=>input.addEventListener('input', updateMinistryDayTotal));
+      typeSelect.addEventListener('change', updateMinistryDayTotal);
+      row.querySelector('.ministry-entry-remove').addEventListener('click', ()=>{
+        row.remove();
+        updateMinistryDayTotal();
+      });
+    });
+    updateMinistryDayTotal();
+  }
+
+  function updateMinistryDayTotal(){
+    const total = [...ministryEntriesEl.querySelectorAll('.ministry-entry-row')].reduce((sum, row)=>{
+      return sum + activityMinutes({
+        hours: row.querySelector('.ministry-hours').value,
+        minutes: row.querySelector('.ministry-minutes').value
+      });
+    }, 0);
+    ministryDayTotal.textContent = `Daily total: ${fmtHM(total)}`;
   }
 
   function closeDayModal(){
@@ -3626,16 +4062,36 @@
   document.getElementById('modalCloseBtn').addEventListener('click', closeDayModal);
   dayModalOverlay.addEventListener('click', (e)=>{ if(e.target === dayModalOverlay) closeDayModal(); });
   modalNotes.addEventListener('input', ()=> autogrow(modalNotes));
+  document.getElementById('addMinistryEntryBtn').addEventListener('click', ()=>{
+    const activities = [...ministryEntriesEl.querySelectorAll('.ministry-entry-row')].map(row=>({
+      type: row.querySelector('[data-ministry-type]').value,
+      hours: row.querySelector('.ministry-hours').value,
+      minutes: row.querySelector('.ministry-minutes').value
+    }));
+    activities.push({ type: timeSettings.defaultMinistryType, hours: '', minutes: '' });
+    renderMinistryEntries(activities);
+    ministryEntriesEl.lastElementChild.querySelector('.ministry-hours').focus();
+  });
 
   document.getElementById('modalSaveBtn').addEventListener('click', async ()=>{
     if(!openEntryKey) return;
-    const h = parseInt(modalHours.value) || 0;
-    const m = parseInt(modalMinutes.value) || 0;
+    const activities = [...ministryEntriesEl.querySelectorAll('.ministry-entry-row')].map(row=>({
+      type: row.querySelector('[data-ministry-type]').value,
+      hours: parseInt(row.querySelector('.ministry-hours').value, 10) || 0,
+      minutes: parseInt(row.querySelector('.ministry-minutes').value, 10) || 0
+    })).filter(activity=>activityMinutes(activity) > 0);
+    const totalMinutes = activities.reduce((total, activity)=>total + activityMinutes(activity), 0);
     const notes = modalNotes.value.trim();
-    if(h === 0 && m === 0 && !notes){
+    if(totalMinutes === 0 && !notes){
       delete timeEntries[openEntryKey];
     } else {
-      timeEntries[openEntryKey] = { hours: h, minutes: m, notes, updatedAt: Date.now() };
+      timeEntries[openEntryKey] = {
+        hours: Math.floor(totalMinutes/60),
+        minutes: totalMinutes%60,
+        activities,
+        notes,
+        updatedAt: Date.now()
+      };
     }
     await saveTimeEntries();
     closeDayModal();
@@ -3742,7 +4198,7 @@
       if(d > daysInMonth){ data.push(null); continue; }
       const k = dateKey(year, month, d);
       const e = timeEntries[k];
-      data.push(e ? +(((parseInt(e.hours)||0)*60+(parseInt(e.minutes)||0))/60).toFixed(2) : 0);
+      data.push(e ? +(timeEntryTotalMinutes(e)/60).toFixed(2) : 0);
     }
     return data;
   }
@@ -4010,6 +4466,8 @@
   // HOME
   // =========================================================
   let homeChartInstance = null;
+  let homeMinistryMonthChartInstance = null;
+  let homeMinistryYearChartInstance = null;
 
   function pendingVisitReason(c){
     const now = new Date();
@@ -4112,6 +4570,78 @@
     }
 
     renderHomeChart();
+    renderHomeMinistryCharts();
+  }
+
+  function ministryMinutesInRange(start, end){
+    const totals = {};
+    Object.keys(timeEntries).forEach(key=>{
+      const [year, month, day] = key.split('-').map(Number);
+      const date = new Date(year, month-1, day);
+      if(date < start || date > end) return;
+      entryActivities(timeEntries[key]).forEach(activity=>{
+        const minutes = activityMinutes(activity);
+        if(minutes > 0) totals[activity.type] = (totals[activity.type] || 0) + minutes;
+      });
+    });
+    return totals;
+  }
+
+  function renderMinistryPie(canvasId, emptyId, periodLabel, start, end, existingChart){
+    const canvas = document.getElementById(canvasId);
+    const empty = document.getElementById(emptyId);
+    const totals = ministryMinutesInRange(start, end);
+    const types = Object.keys(totals);
+    const total = types.reduce((sum, type)=>sum + totals[type], 0);
+
+    if(existingChart) existingChart.destroy();
+    if(typeof Chart === 'undefined'){
+      canvas.style.display = 'none';
+      empty.textContent = 'Chart could not load — check your internet connection and reopen this page.';
+      empty.style.display = 'block';
+      return null;
+    }
+    if(total === 0){
+      canvas.style.display = 'none';
+      empty.textContent = `No ministry time logged ${periodLabel}.`;
+      empty.style.display = 'block';
+      return null;
+    }
+
+    empty.style.display = 'none';
+    canvas.style.display = 'block';
+    const palette = ['#D9A441','#7DBB89','#6FA8DC','#E05A4E','#B58BD1','#E68A4E','#54B7AE','#D77FA1','#A8B85A'];
+    const colors = types.map((type, index)=>palette[index % palette.length]);
+    return new Chart(canvas.getContext('2d'), {
+      type: 'pie',
+      data: {
+        labels: types,
+        datasets: [{ data: types.map(type=>totals[type]), backgroundColor: colors, borderColor: '#171a1f', borderWidth: 2 }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { color: '#F1EEF6', font: { family: 'Inter' }, padding: 14 } },
+          tooltip: { callbacks: { label: context=>`${context.label}: ${fmtHM(context.raw)}` } }
+        }
+      }
+    });
+  }
+
+  function renderHomeMinistryCharts(){
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth()+1, 0, 23, 59, 59);
+    const yearRange = getServiceYearRange(now, timeSettings.yearStart, timeSettings.yearEnd);
+    homeMinistryMonthChartInstance = renderMinistryPie(
+      'homeMinistryMonthChart', 'homeMinistryMonthEmpty', 'this month',
+      monthStart, monthEnd, homeMinistryMonthChartInstance
+    );
+    homeMinistryYearChartInstance = renderMinistryPie(
+      'homeMinistryYearChart', 'homeMinistryYearEmpty', 'this service year',
+      yearRange.start, yearRange.end, homeMinistryYearChartInstance
+    );
   }
 
   function renderHomeChart(){
@@ -4209,6 +4739,37 @@
   // =========================================================
   const ROLE_PRESETS = ["Publisher","Auxiliary Pioneer","Pioneer","Special Pioneer","Custom…"];
   const roleList = document.getElementById('roleList');
+  const defaultMinistryTypeSelect = document.getElementById('defaultMinistryType');
+  const customMinistryTypeInput = document.getElementById('customMinistryTypeInput');
+
+  function renderMinistrySettings(){
+    defaultMinistryTypeSelect.innerHTML = ministryTypeOptions()
+      .map(type=>`<option value="${escapeHtml(type)}">${escapeHtml(type)}</option>`).join('');
+    defaultMinistryTypeSelect.value = timeSettings.defaultMinistryType;
+    const list = document.getElementById('customMinistryTypesList');
+    list.innerHTML = timeSettings.customMinistryTypes.length
+      ? timeSettings.customMinistryTypes.map(type=>`<span class="chip on">${escapeHtml(type)}</span>`).join('')
+      : '<span class="scripture-empty">No custom ministry types yet.</span>';
+  }
+
+  defaultMinistryTypeSelect.addEventListener('change', async ()=>{
+    timeSettings.defaultMinistryType = defaultMinistryTypeSelect.value;
+    await saveTimeSettings();
+  });
+  const addCustomMinistryType = async ()=>{
+    const type = customMinistryTypeInput.value.trim();
+    if(!type) return;
+    if(!ministryTypeOptions().includes(type)){
+      timeSettings.customMinistryTypes.push(type);
+      await saveTimeSettings();
+    }
+    customMinistryTypeInput.value = '';
+    renderMinistrySettings();
+  };
+  document.getElementById('addCustomMinistryTypeBtn').addEventListener('click', addCustomMinistryType);
+  customMinistryTypeInput.addEventListener('keydown', e=>{
+    if(e.key === 'Enter'){ e.preventDefault(); addCustomMinistryType(); }
+  });
 
   function newRole(){
     return { id: uid(), name: "Publisher", unit: "month", amount: "" };
@@ -4749,6 +5310,9 @@
 
   (async ()=>{
     await loadAll();
+    await loadCustomDemographicOptions();
+    order.forEach(id=>registerContactCustomOptions(contacts[id]));
+    await saveCustomDemographicOptions();
     await loadTimeData();
     initYearSelects();
     await loadMapSettings();
@@ -4762,20 +5326,208 @@
 })();
 </script>
 
-  <script>
- if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    // Register service worker on HTTPS or localhost
-    const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (isSecure) {
-      navigator.serviceWorker.register('./sw.js')
-        .then(reg => console.log('SW registered:', reg.scope))
-        .catch(err => console.log('SW error:', err));
-    } else {
-      console.log('Service worker skipped: site must be served over HTTPS');
-    }
-  });
-}
+<script>
+(() => {
+   const VERSION_KEY = 'returnVisits:app-version';
+   const DISMISSED_VERSION_KEY = 'returnVisits:dismissed-update-version';
+   const notice = document.getElementById('updateNotice');
+   const noticeStatus = document.getElementById('updateNoticeStatus');
+   const updateNowBtn = document.getElementById('updateNowBtn');
+   const updateLaterBtn = document.getElementById('updateLaterBtn');
+   let registration = null;
+   let candidateVersion = null;
+   let memoryVersion = null;
+   let memoryDismissedVersion = null;
+
+   function readStored(key, fallback){
+     try{ return localStorage.getItem(key); }
+     catch(error){ console.warn('Could not read update preference:', error); return fallback; }
+   }
+   function writeStored(key, value){
+     try{ localStorage.setItem(key, value); }
+     catch(error){ console.warn('Could not save update preference:', error); }
+     if(key === VERSION_KEY) memoryVersion = value;
+     if(key === DISMISSED_VERSION_KEY) memoryDismissedVersion = value;
+   }
+   function showNotice(version){
+     candidateVersion = version;
+     noticeStatus.textContent = '';
+     notice.hidden = false;
+   }
+   function hideNotice(){
+     notice.hidden = true;
+     candidateVersion = null;
+   }
+
+   async function fetchLatestVersion(){
+     const url = new URL('./version.json', document.baseURI);
+     url.searchParams.set('check', Date.now().toString());
+     const response = await fetch(url.href, {
+       cache: 'no-store',
+       headers: { 'Cache-Control': 'no-cache' }
+     });
+     if(!response.ok) throw new Error(`Version check failed (HTTP ${response.status}).`);
+     const data = await response.json();
+     const version = Number(data.version);
+     if(!Number.isSafeInteger(version) || version < 1){
+       throw new Error('version.json must contain a positive integer version.');
+     }
+     return String(version);
+   }
+
+   async function checkForUpdates(){
+     try{
+       const latestVersion = await fetchLatestVersion();
+       const storedVersion = readStored(VERSION_KEY, memoryVersion);
+       if(storedVersion === null){
+         writeStored(VERSION_KEY, latestVersion);
+         return;
+       }
+
+       const installedVersion = Number(storedVersion);
+       if(!Number.isSafeInteger(installedVersion) || installedVersion < 1){
+         writeStored(VERSION_KEY, latestVersion);
+         return;
+       }
+       if(Number(latestVersion) <= installedVersion){
+         hideNotice();
+         return;
+       }
+
+       const dismissedVersion = readStored(DISMISSED_VERSION_KEY, memoryDismissedVersion);
+       if(dismissedVersion === latestVersion){
+         hideNotice();
+       } else {
+         showNotice(latestVersion);
+       }
+     }catch(error){
+       console.warn('Could not check for application updates:', error);
+     }
+   }
+
+   function waitForInstalledWorker(reg){
+     if(reg.waiting) return Promise.resolve(reg.waiting);
+     const installing = reg.installing;
+     if(!installing) return Promise.resolve(null);
+     return new Promise((resolve, reject)=>{
+       const timeout = setTimeout(()=>{
+         installing.removeEventListener('statechange', onStateChange);
+         reject(new Error('The service worker update did not finish installing.'));
+       }, 30000);
+       function finish(worker){
+         clearTimeout(timeout);
+         installing.removeEventListener('statechange', onStateChange);
+         resolve(worker);
+       }
+       function onStateChange(){
+         if(reg.waiting) finish(reg.waiting);
+         else if(installing.state === 'installed' || installing.state === 'redundant') finish(null);
+       }
+       installing.addEventListener('statechange', onStateChange);
+       onStateChange();
+     });
+   }
+
+   function activateWaitingWorker(reg, worker){
+     return new Promise((resolve, reject)=>{
+       const timeout = setTimeout(()=>{
+         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+         reject(new Error('The new service worker did not take control in time.'));
+       }, 20000);
+       function onControllerChange(){
+         clearTimeout(timeout);
+         navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+         resolve();
+       }
+       navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+       worker.postMessage({ type: 'SKIP_WAITING' });
+       if(reg.active === worker && navigator.serviceWorker.controller === worker) onControllerChange();
+     });
+   }
+
+   function prepareActiveWorker(version){
+     const worker = navigator.serviceWorker.controller;
+     if(!worker) return Promise.resolve();
+     return new Promise((resolve, reject)=>{
+       const channel = new MessageChannel();
+       const timeout = setTimeout(()=>{
+         channel.port1.close();
+         reject(new Error('The service worker could not prepare the latest files.'));
+       }, 30000);
+       channel.port1.onmessage = event=>{
+         clearTimeout(timeout);
+         channel.port1.close();
+         if(event.data && event.data.ok) resolve();
+         else reject(new Error(event.data && event.data.error || 'The latest files could not be cached.'));
+       };
+       worker.postMessage({ type: 'PREPARE_UPDATE', version }, [channel.port2]);
+     });
+   }
+
+   async function updateNow(){
+     if(!candidateVersion) return;
+     const version = candidateVersion;
+     updateNowBtn.disabled = true;
+     noticeStatus.textContent = 'Preparing the update…';
+     try{
+       const latestIndex = new URL('./index.html', document.baseURI);
+       latestIndex.searchParams.set('update', version);
+       latestIndex.searchParams.set('check', Date.now().toString());
+       const pageResponse = await fetch(latestIndex.href, { cache: 'no-store' });
+       if(!pageResponse.ok) throw new Error(`Could not retrieve the latest app files (HTTP ${pageResponse.status}).`);
+       const pageText = await pageResponse.text();
+       if(!pageText.toLowerCase().includes('</html>')) throw new Error('The latest app file was incomplete.');
+
+       if('serviceWorker' in navigator){
+         registration = registration || await navigator.serviceWorker.getRegistration();
+         if(registration){
+           await registration.update();
+           const waitingWorker = await waitForInstalledWorker(registration);
+           if(waitingWorker){
+             await activateWaitingWorker(registration, waitingWorker);
+           } else {
+             await prepareActiveWorker(version);
+           }
+         }
+       }
+
+       writeStored(VERSION_KEY, version);
+       writeStored(DISMISSED_VERSION_KEY, '');
+       const reloadUrl = new URL('./index.html', document.baseURI);
+       reloadUrl.searchParams.set('update', version);
+       window.location.replace(reloadUrl.href);
+     }catch(error){
+       console.error('Application update failed:', error);
+       noticeStatus.textContent = 'Update could not be prepared. Check your connection and try again.';
+       updateNowBtn.disabled = false;
+     }
+   }
+
+   updateNowBtn.addEventListener('click', updateNow);
+   updateLaterBtn.addEventListener('click', ()=>{
+     if(candidateVersion) writeStored(DISMISSED_VERSION_KEY, candidateVersion);
+     hideNotice();
+   });
+
+   if('serviceWorker' in navigator){
+     window.addEventListener('load', ()=>{
+       const secureContext = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+       if(!secureContext){
+         console.info('Service worker skipped: this app must be served over HTTPS or localhost.');
+         return;
+       }
+       navigator.serviceWorker.register('./sw.js')
+         .then(reg=>{ registration = reg; })
+         .catch(error=>console.error('Service worker registration failed:', error));
+     });
+   }
+
+   checkForUpdates();
+   setInterval(checkForUpdates, 60 * 60 * 1000);
+   document.addEventListener('visibilitychange', ()=>{
+     if(document.visibilityState === 'visible') checkForUpdates();
+   });
+})();
 </script>
 </body>
 </html>
