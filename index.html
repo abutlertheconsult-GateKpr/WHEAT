@@ -265,7 +265,7 @@
     border:1px solid var(--manila-shadow);
     border-radius:14px;
     box-shadow: 0 22px 44px -18px rgba(0,0,0,.65), 0 4px 10px rgba(0,0,0,.35);
-    padding:34px 38px 30px;
+    padding:34px 38px 90px;
     color:var(--ink);
     animation: dealCard .28s cubic-bezier(.2,.8,.3,1);
   }
@@ -516,6 +516,13 @@
   }
   .save-card-btn:hover{ transform:translateY(-1px); box-shadow:0 3px 0 var(--green-2); }
   .save-card-btn:active{ transform:translateY(1px); box-shadow:0 1px 0 var(--green-2); }
+  .floating-save-btn{
+    position:fixed;
+    right:max(18px, env(safe-area-inset-right));
+    bottom:calc(76px + env(safe-area-inset-bottom));
+    z-index:60;
+    box-shadow:0 4px 12px rgba(0,0,0,.4), 0 2px 0 var(--green-2);
+  }
   .save-card-btn:disabled{
     background:#4a4550; color:#8a8492; box-shadow:none; cursor:not-allowed;
     transform:none;
@@ -574,7 +581,7 @@
     .app{ grid-template-columns:1fr; }
     .drawer{ position:static; max-height:none; order:2; }
     .stage{ padding:24px 16px 60px; order:1; }
-    .card{ padding:24px 18px 22px; }
+    .card{ padding:24px 18px 90px; }
     .row.g2, .row.g3, .row.g4{ grid-template-columns:1fr; }
     .card-top{ flex-direction:column; }
   }
@@ -1546,6 +1553,26 @@
   </div>
 </div>
 
+<!-- SAVE OR DELETE AN UNNAMED RETURN VISIT -->
+<div class="modal-overlay" id="unnamedVisitOverlay">
+  <div class="modal" style="max-width:390px;">
+    <div class="modal-head">
+      <h3>No Name Added</h3>
+      <button type="button" class="modal-close" id="unnamedVisitCloseBtn">×</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-family:'Inter', sans-serif; font-size:14px; color:var(--ink); line-height:1.6; margin:0;">
+        This return visit doesn't have a name. Would you like to save it anyway or delete it?
+      </p>
+    </div>
+    <div class="modal-foot" style="justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+      <button type="button" class="chip" id="unnamedVisitKeepBtn">Keep Editing</button>
+      <button type="button" class="delete-btn" id="unnamedVisitDeleteBtn">Delete</button>
+      <button type="button" class="save-card-btn" id="unnamedVisitSaveBtn">Save Without Name</button>
+    </div>
+  </div>
+</div>
+
 <!-- RESET APP CONFIRMATION MODAL -->
 <div class="modal-overlay" id="resetAppOverlay">
   <div class="modal" style="max-width:380px;">
@@ -2031,17 +2058,37 @@
   }
 
   async function persistIndex(){
-    await storageSet('rv-index', JSON.stringify(order));
+    await storageSet('rv-index', JSON.stringify(order.filter(id => !unpersistedContactIds.has(id))));
   }
 
   let saveTimers = {};
+  const unpersistedContactIds = new Set();
+  const manualSaveRequiredIds = new Set();
   function scheduleSave(id){
     clearTimeout(saveTimers[id]);
+    const contact = contacts[id];
+    if(!contact) return;
+    if(!contact.name.trim()){
+      manualSaveRequiredIds.add(id);
+      if(activeId === id) setSaveState('name-required');
+      return;
+    }
     setSaveState('saving');
     saveTimers[id] = setTimeout(async ()=>{
-      contacts[id].updatedAt = Date.now();
-      const ok = await storageSet('rv-contact:' + id, JSON.stringify(contacts[id]));
-      setSaveState(ok ? 'saved' : 'session-only');
+      const current = contacts[id];
+      if(!current) return;
+      if(!current.name.trim()){
+        manualSaveRequiredIds.add(id);
+        if(activeId === id) setSaveState('name-required');
+        return;
+      }
+      current.updatedAt = Date.now();
+      const wasUnpersisted = unpersistedContactIds.has(id);
+      const ok = await storageSet('rv-contact:' + id, JSON.stringify(current));
+      unpersistedContactIds.delete(id);
+      manualSaveRequiredIds.delete(id);
+      if(activeId === id) setSaveState(ok ? 'saved' : 'session-only');
+      if(wasUnpersisted) await persistIndex();
     }, 400);
   }
 
@@ -2050,7 +2097,21 @@
     if(!el) return;
     if(state === 'saving'){ el.innerHTML = '<span class="pip" style="background:#c9a24b;"></span> Saving…'; }
     else if(state === 'session-only'){ el.innerHTML = '<span class="pip" style="background:#c9a24b;"></span> Saved (this session only)'; }
+    else if(state === 'name-required'){ el.innerHTML = '<span class="pip" style="background:#c9a24b;"></span> Name missing — tap Save to decide'; }
+    else if(state === 'unsaved'){ el.innerHTML = '<span class="pip" style="background:#c9a24b;"></span> Not saved yet'; }
     else{ el.innerHTML = '<span class="pip"></span> Saved to card file'; }
+  }
+
+  async function saveContactCard(c){
+    clearTimeout(saveTimers[c.id]);
+    c.updatedAt = Date.now();
+    const ok = await storageSet('rv-contact:' + c.id, JSON.stringify(c));
+    unpersistedContactIds.delete(c.id);
+    manualSaveRequiredIds.delete(c.id);
+    await persistIndex();
+    if(activeId === c.id) setSaveState(ok ? 'saved' : 'session-only');
+    renderIndex(searchInput.value);
+    showToast(ok ? '✅ Saved successfully' : '⚠️ Saved to this session only');
   }
 
   // Promise-based replacement for the delete confirmation, using the styled
@@ -2077,6 +2138,35 @@
       cancelBtn.addEventListener('click', onCancel);
       closeBtn.addEventListener('click', onCancel);
       overlay.addEventListener('click', onOverlayClick);
+    });
+  }
+
+  function resolveUnnamedVisitAction(){
+    return new Promise((resolve)=>{
+      const overlay = document.getElementById('unnamedVisitOverlay');
+      const saveBtn = document.getElementById('unnamedVisitSaveBtn');
+      const deleteBtn = document.getElementById('unnamedVisitDeleteBtn');
+      const keepBtn = document.getElementById('unnamedVisitKeepBtn');
+      const closeBtn = document.getElementById('unnamedVisitCloseBtn');
+      const cleanup = (result)=>{
+        overlay.classList.remove('open');
+        saveBtn.removeEventListener('click', onSave);
+        deleteBtn.removeEventListener('click', onDelete);
+        keepBtn.removeEventListener('click', onKeep);
+        closeBtn.removeEventListener('click', onKeep);
+        overlay.removeEventListener('click', onOverlayClick);
+        resolve(result);
+      };
+      const onSave = ()=> cleanup('save');
+      const onDelete = ()=> cleanup('delete');
+      const onKeep = ()=> cleanup('keep');
+      const onOverlayClick = (e)=>{ if(e.target === overlay) cleanup('keep'); };
+      saveBtn.addEventListener('click', onSave);
+      deleteBtn.addEventListener('click', onDelete);
+      keepBtn.addEventListener('click', onKeep);
+      closeBtn.addEventListener('click', onKeep);
+      overlay.addEventListener('click', onOverlayClick);
+      overlay.classList.add('open');
     });
   }
 
@@ -2125,9 +2215,12 @@
     location.reload();
   });
 
-  async function deleteCard(id){
-    const proceed = await confirmDelete();
+  async function deleteCard(id, skipConfirmation){
+    const proceed = skipConfirmation || await confirmDelete();
     if(!proceed) return;
+    clearTimeout(saveTimers[id]);
+    unpersistedContactIds.delete(id);
+    manualSaveRequiredIds.delete(id);
     await storageDelete('rv-contact:' + id);
     delete contacts[id];
     order = order.filter(x => x !== id);
@@ -2778,15 +2871,16 @@
     const c = blankContact();
     contacts[c.id] = c;
     order.unshift(c.id);
+    unpersistedContactIds.add(c.id);
+    manualSaveRequiredIds.add(c.id);
     // Render immediately so the UI never blocks on a slow/failed save
     renderIndex(searchInput.value);
     selectCard(c.id);
+    setSaveState('unsaved');
     setTimeout(()=>{
       const nameInput = document.querySelector('.name-field input');
       if(nameInput) nameInput.focus();
     }, 60);
-    await persistIndex();
-    await storageSet('rv-contact:' + c.id, JSON.stringify(c));
   });
 
   function selectCard(id){
@@ -3025,7 +3119,7 @@
         <span class="save-state" id="saveStateEl"><span class="pip"></span> Saved to card file</span>
         <div style="display:flex; gap:8px;">
           <button type="button" class="delete-btn" id="footerCloseBtn">Close</button>
-          <button type="button" class="save-card-btn" id="saveCardBtn">Save</button>
+          <button type="button" class="save-card-btn floating-save-btn" id="saveCardBtn">Save</button>
         </div>
       </div>
     `;
@@ -3419,22 +3513,37 @@
 
     // manual save
     card.querySelector('#saveCardBtn').addEventListener('click', async ()=>{
+      if(!c.name.trim()){
+        const action = await resolveUnnamedVisitAction();
+        if(action === 'delete'){
+          await deleteCard(c.id, true);
+          return;
+        }
+        if(action !== 'save') return;
+        await saveContactCard(c);
+        return;
+      }
       if(c.name.trim() && (!c.returnVisits || c.returnVisits.length === 0)){
         const proceed = confirm("You haven't added a return visit yet. Are you sure you don't want to schedule one?");
         if(!proceed) return;
       }
-      clearTimeout(saveTimers[c.id]);
-      setSaveState('saving');
-      c.updatedAt = Date.now();
-      const ok = await storageSet('rv-contact:' + c.id, JSON.stringify(c));
-      await persistIndex();
-      setSaveState(ok ? 'saved' : 'session-only');
-      renderIndex(searchInput.value);
-      showToast(ok ? '✅ Saved successfully' : '⚠️ Saved to this session only');
+      await saveContactCard(c);
     });
 
     // close card, back to summary
-    const closeCard = ()=>{
+    const closeCard = async ()=>{
+      if(manualSaveRequiredIds.has(c.id) && !c.name.trim()){
+        const action = await resolveUnnamedVisitAction();
+        if(action === 'delete'){
+          await deleteCard(c.id, true);
+          return;
+        }
+        if(action === 'save'){
+          await saveContactCard(c);
+        }else{
+          return;
+        }
+      }
       activeId = null;
       updateVisitsLayout();
     };
