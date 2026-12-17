@@ -4187,6 +4187,13 @@
   // =========================================================
   let compareChartInstance = null;
   let compareMode = 'month';
+  const SQUARE_CHART_LEGEND = {
+    boxWidth: 10,
+    boxHeight: 10,
+    usePointStyle: true,
+    pointStyle: 'rect',
+    pointStyleWidth: 10
+  };
 
   function dailySeriesForMonth(year, month, daysToPlot){
     const daysInMonth = new Date(year, month+1, 0).getDate();
@@ -4253,7 +4260,7 @@
         responsive: true,
         maintainAspectRatio: false,
         interaction: { mode:'index', intersect:false },
-        plugins: { legend: { labels: { color:'#F1EEF6', font:{ family:'Inter' } } } },
+        plugins: { legend: { labels: { ...SQUARE_CHART_LEGEND, color:'#F1EEF6', font:{ family:'Inter' } } } },
         scales: {
           x: { ticks:{ color:'#a49bb5', font:{ family:'Inter' }, maxTicksLimit: compareMode==='month'?10:12 }, grid:{ color:'rgba(255,255,255,.06)' } },
           y: { ticks:{ color:'#a49bb5', font:{ family:'Inter' } }, grid:{ color:'rgba(255,255,255,.06)' }, title:{ display:true, text:'Hours', color:'#a49bb5' }, beginAtZero:true }
@@ -4619,7 +4626,7 @@
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { position: 'bottom', labels: { color: '#F1EEF6', font: { family: 'Inter' }, padding: 14 } },
+          legend: { position: 'bottom', labels: { ...SQUARE_CHART_LEGEND, color: '#F1EEF6', font: { family: 'Inter' }, padding: 14 } },
           tooltip: { callbacks: { label: context=>`${context.label}: ${fmtHM(context.raw)}` } }
         }
       }
@@ -4705,7 +4712,7 @@
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { labels: { color: '#F1EEF6', font: { family: 'Inter' } } }
+          legend: { labels: { ...SQUARE_CHART_LEGEND, color: '#F1EEF6', font: { family: 'Inter' } } }
         },
         scales: {
           x: {
