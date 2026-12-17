@@ -888,11 +888,31 @@
     font-family:'Inter', sans-serif; color:var(--ink);
   }
   .distance-row:hover{ background:rgba(255,255,255,.08); }
+  .distance-row:not(button){ cursor:default; }
   .distance-row .dr-name{ font-size:13.5px; }
   .distance-row .dr-dist{ font-family:'Inter', sans-serif; font-size:11.5px; color:var(--green-2); white-space:nowrap; }
   .map-status{
     font-family:'Inter', sans-serif; font-size:10.5px; color:var(--ink-soft); margin-bottom:12px; line-height:1.6;
   }
+  .map-stop-form{ display:grid; grid-template-columns:1fr 1.5fr auto; gap:8px; margin:12px 0; }
+  .map-stop-form input{
+    min-width:0; width:100%; padding:10px 12px; border:1px solid var(--manila-shadow);
+    border-radius:6px; background:var(--manila-2); color:var(--ink); font:13px 'Inter',sans-serif;
+  }
+  .map-privacy-note{ font:11px/1.6 'Inter',sans-serif; color:var(--ink-soft); margin:0 0 14px; }
+  .map-stop-picker{ display:flex; flex-direction:column; gap:4px; margin:8px 0 16px; }
+  .map-stop-row{ display:flex; align-items:center; gap:8px; padding:8px 6px; border-bottom:1px dashed var(--manila-shadow); }
+  .map-stop-row label{ display:flex; align-items:flex-start; gap:8px; flex:1; min-width:0; cursor:pointer; font:12px/1.5 'Inter',sans-serif; }
+  .map-stop-row input[type="checkbox"]{ margin-top:3px; accent-color:var(--green); }
+  .map-stop-address{ display:block; font-size:10.5px; color:var(--ink-soft); overflow-wrap:anywhere; }
+  .map-stop-remove{ border:0; background:none; color:var(--ink-soft); cursor:pointer; padding:5px 8px; font-size:16px; }
+  .map-route-summary{ font:12px/1.6 'Inter',sans-serif; color:var(--green-2); margin:10px 0; }
+  .route-stop-icon{
+    border-radius:50%; background:var(--green); border:2px solid #fff; color:#fff;
+    width:26px !important; height:26px !important; display:flex; align-items:center; justify-content:center;
+    font:700 12px 'Inter',sans-serif; box-shadow:0 1px 5px rgba(0,0,0,.4);
+  }
+  @media(max-width:680px){ .map-stop-form{ grid-template-columns:1fr; } }
 
 </style>
 </head>
@@ -1471,10 +1491,24 @@
 
     <div class="card">
       <div class="map-tab-controls">
-        <button type="button" class="locate-btn" id="locateAllBtn">📍 Locate All Cards</button>
+        <button type="button" class="locate-btn" id="locateAllBtn">📍 Locate All Cards &amp; Stops</button>
+        <button type="button" class="chip" id="locateSelectedBtn">Locate Selected</button>
+        <button type="button" class="chip" id="buildRouteBtn">Build Fastest Route</button>
+        <button type="button" class="chip" id="navigateRouteBtn" disabled>Navigate in Maps</button>
+        <button type="button" class="chip" id="clearRouteBtn">Clear Route</button>
         <button type="button" class="chip" id="useGpsBtn">Try Live GPS</button>
       </div>
       <div class="map-status" id="mapTabStatus">Set your home address in Settings to see distances.</div>
+      <h3 class="section-title">Add a temporary stop</h3>
+      <div class="map-stop-form">
+        <input type="text" id="mapStopName" placeholder="Name" aria-label="Temporary stop name">
+        <input type="text" id="mapStopAddress" placeholder="Address" aria-label="Temporary stop address">
+        <button type="button" class="chip" id="addMapStopBtn">+ Add stop</button>
+      </div>
+      <p class="map-privacy-note">Temporary stops are saved with your WHEAT data. When you locate an address, it is sent to Photon/Nominatim for geocoding; route coordinates are sent to OSRM. Navigate sends the ordered coordinates to Apple Maps on iOS 18.4+ or Google Maps on older iOS and other devices. It opens an active route, not saved places.</p>
+      <h3 class="section-title">Choose return visits and temporary stops</h3>
+      <div class="map-stop-picker" id="mapStopPicker"></div>
+      <div class="map-route-summary" id="mapRouteSummary" aria-live="polite"></div>
       <div class="leaflet-full" id="fullMap"></div>
       <div class="distance-list" id="distanceList"></div>
     </div>
@@ -2078,6 +2112,7 @@
       const keysToClear = [
         'rv-index', 'time-entries', 'time-settings', 'time-schedule',
         'monthly-manual-totals', 'map-settings', 'map-location-mode',
+        'map-temporary-stops', 'map-selected-stops', 'map-selection-mode',
         'card-section-collapse', 'schedule-presets',
         'custom-circumstances', 'custom-cultural-backgrounds'
       ];
@@ -2096,6 +2131,9 @@
     await storageDelete('rv-contact:' + id);
     delete contacts[id];
     order = order.filter(x => x !== id);
+    selectedMapItems.delete('contact:' + id);
+    mapRoute = null;
+    await saveSelectedMapItems();
     await persistIndex();
     if(activeId === id) activeId = null;
     updateVisitsLayout();
@@ -4963,6 +5001,47 @@
     await storageSet('map-settings', JSON.stringify(homeLocation));
   }
 
+  let temporaryMapStops = [];
+  const selectedMapItems = new Set();
+  let mapSelectionMode = 'all';
+  let mapRoute = null;
+
+  async function loadMapStopData(){
+    const savedStops = await storageGet('map-temporary-stops');
+    try{
+      const parsed = savedStops ? JSON.parse(savedStops) : [];
+      temporaryMapStops = Array.isArray(parsed) ? parsed.filter(stop =>
+        stop && typeof stop.id === 'string' &&
+        typeof stop.name === 'string' && typeof stop.address === 'string'
+      ) : [];
+    }catch(error){
+      console.warn('Could not read temporary map stops:', error);
+      temporaryMapStops = [];
+    }
+
+    const savedSelection = await storageGet('map-selected-stops');
+    try{
+      const parsed = savedSelection ? JSON.parse(savedSelection) : [];
+      if(Array.isArray(parsed)) parsed.forEach(key => {
+        if(typeof key === 'string') selectedMapItems.add(key);
+      });
+    }catch(error){
+      console.warn('Could not read selected map stops:', error);
+    }
+    const savedMode = await storageGet('map-selection-mode');
+    if(savedMode === 'all' || savedMode === 'selected') mapSelectionMode = savedMode;
+  }
+
+  async function saveTemporaryMapStops(){
+    await storageSet('map-temporary-stops', JSON.stringify(temporaryMapStops));
+  }
+  async function saveSelectedMapItems(){
+    await storageSet('map-selected-stops', JSON.stringify(Array.from(selectedMapItems)));
+  }
+  async function saveMapSelectionMode(){
+    await storageSet('map-selection-mode', mapSelectionMode);
+  }
+
   async function loadLocationMode(){
     const val = await storageGet('map-location-mode');
     if(val === 'home' || val === 'current') locationMode = val;
@@ -5172,6 +5251,7 @@
   locationModeChips.forEach(btn=>{
     btn.addEventListener('click', ()=>{
       locationMode = btn.dataset.mode;
+      mapRoute = null;
       saveLocationMode();
       if(locationMode === 'current' && !gpsOverride) attemptAutoGps();
       renderHomeStatus();
@@ -5195,14 +5275,271 @@
     }
     homeLocation = { address: addr, lat: result.lat, lng: result.lng };
     await saveMapSettings();
+    mapRoute = null;
     renderHomeStatus();
     renderIndex(searchInput.value);
+    if(views.map && views.map.classList.contains('active')) renderMapTab();
   });
 
   // ---- dedicated Map tab ----
   let fullMapInstance = null;
   const mapTabStatus = document.getElementById('mapTabStatus');
   const distanceList = document.getElementById('distanceList');
+  const mapRouteSummary = document.getElementById('mapRouteSummary');
+  const mapStopPicker = document.getElementById('mapStopPicker');
+  const navigateRouteBtn = document.getElementById('navigateRouteBtn');
+
+  function mapCandidateItems(){
+    const visitItems = order.map(id=>contacts[id]).filter(c => c && !c.archived).map(c=>({
+      key:'contact:' + c.id,
+      type:'contact',
+      contact:c,
+      name:(c.name || [c.firstName, c.lastName].filter(Boolean).join(' ')).trim() || 'Unnamed return visit',
+      address:contactQuery(c),
+      lat:c.lat,
+      lng:c.lng
+    }));
+    const temporaryItems = temporaryMapStops.map(stop=>({
+      key:'temporary:' + stop.id,
+      type:'temporary',
+      stop,
+      name:stop.name,
+      address:stop.address,
+      lat:stop.lat,
+      lng:stop.lng
+    }));
+    return visitItems.concat(temporaryItems);
+  }
+
+  function mapItemHasLocation(item){
+    return item.lat !== null && item.lat !== undefined && item.lng !== null && item.lng !== undefined &&
+      Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng));
+  }
+
+  async function locateMapItem(item){
+    if(mapItemHasLocation(item)) return null;
+    if(!item.address) return 'no_address';
+    const result = await geocodeAddress(item.address);
+    if(result.error) return result.error;
+    item.lat = result.lat;
+    item.lng = result.lng;
+    if(item.type === 'contact'){
+      item.contact.lat = result.lat;
+      item.contact.lng = result.lng;
+      item.contact.geocodedAt = Date.now();
+      item.contact.geocodedQuery = item.address;
+      await storageSet('rv-contact:' + item.contact.id, JSON.stringify(item.contact));
+    }else{
+      item.stop.lat = result.lat;
+      item.stop.lng = result.lng;
+      item.stop.geocodedAt = Date.now();
+      await saveTemporaryMapStops();
+    }
+    return null;
+  }
+
+  function renderMapStopPicker(){
+    mapStopPicker.innerHTML = '';
+    const items = mapCandidateItems();
+    if(!items.length){
+      mapStopPicker.textContent = 'No return visits or temporary stops to show yet.';
+      return;
+    }
+    items.forEach(item=>{
+      const row = document.createElement('div');
+      row.className = 'map-stop-row';
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = selectedMapItems.has(item.key);
+      checkbox.addEventListener('change', async ()=>{
+        if(checkbox.checked) selectedMapItems.add(item.key);
+        else selectedMapItems.delete(item.key);
+        mapSelectionMode = 'selected';
+        mapRoute = null;
+        await saveSelectedMapItems();
+        await saveMapSelectionMode();
+        renderMapTab();
+      });
+      const description = document.createElement('span');
+      description.appendChild(document.createTextNode(item.name));
+      const address = document.createElement('span');
+      address.className = 'map-stop-address';
+      address.textContent = item.address || 'No address saved';
+      description.appendChild(address);
+      label.append(checkbox, description);
+      row.appendChild(label);
+
+      if(item.type === 'temporary'){
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'map-stop-remove';
+        removeButton.setAttribute('aria-label', 'Remove temporary stop ' + item.name);
+        removeButton.textContent = '×';
+        removeButton.addEventListener('click', async ()=>{
+          temporaryMapStops = temporaryMapStops.filter(stop => stop.id !== item.stop.id);
+          selectedMapItems.delete(item.key);
+          mapRoute = null;
+          await saveTemporaryMapStops();
+          await saveSelectedMapItems();
+          renderMapTab();
+        });
+        row.appendChild(removeButton);
+      }
+      mapStopPicker.appendChild(row);
+    });
+  }
+
+  function formatRouteDuration(seconds){
+    const minutes = Math.round(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    return hours ? `${hours} hr ${remainder} min` : `${remainder} min`;
+  }
+
+  function routeDuration(matrix, from, to){
+    const value = matrix[from] && matrix[from][to];
+    return typeof value === 'number' && Number.isFinite(value) ? value : Infinity;
+  }
+
+  function routeDurationTotal(route, matrix){
+    let total = 0;
+    let from = 0;
+    for(const to of route){
+      const leg = routeDuration(matrix, from, to);
+      if(!Number.isFinite(leg)) return Infinity;
+      total += leg;
+      from = to;
+    }
+    return total;
+  }
+
+  function optimizeStopOrder(matrix){
+    const stopCount = matrix.length - 1;
+    if(stopCount <= 0) return [];
+
+    if(stopCount <= 10){
+      const stateCount = 1 << stopCount;
+      const costs = Array.from({length:stateCount}, ()=>Array(stopCount).fill(Infinity));
+      const parents = Array.from({length:stateCount}, ()=>Array(stopCount).fill(-1));
+      for(let i=0; i<stopCount; i++){
+        costs[1 << i][i] = routeDuration(matrix, 0, i + 1);
+      }
+      for(let mask=1; mask<stateCount; mask++){
+        for(let last=0; last<stopCount; last++){
+          if(!(mask & (1 << last))) continue;
+          const currentCost = costs[mask][last];
+          if(!Number.isFinite(currentCost)) continue;
+          for(let next=0; next<stopCount; next++){
+            if(mask & (1 << next)) continue;
+            const nextCost = currentCost + routeDuration(matrix, last + 1, next + 1);
+            const nextMask = mask | (1 << next);
+            if(nextCost < costs[nextMask][next]){
+              costs[nextMask][next] = nextCost;
+              parents[nextMask][next] = last;
+            }
+          }
+        }
+      }
+      const fullMask = stateCount - 1;
+      let last = -1;
+      let bestCost = Infinity;
+      for(let i=0; i<stopCount; i++){
+        if(costs[fullMask][i] < bestCost){
+          bestCost = costs[fullMask][i];
+          last = i;
+        }
+      }
+      if(last < 0 || !Number.isFinite(bestCost)) throw new Error('No drivable route connects all selected stops.');
+      const result = [];
+      let mask = fullMask;
+      while(last >= 0){
+        result.push(last + 1);
+        const previous = parents[mask][last];
+        mask ^= 1 << last;
+        last = previous;
+      }
+      return result.reverse();
+    }
+
+    const remaining = new Set(Array.from({length:stopCount}, (_,i)=>i + 1));
+    const route = [];
+    let current = 0;
+    while(remaining.size){
+      let nearest = -1;
+      let nearestDuration = Infinity;
+      remaining.forEach(index=>{
+        const duration = routeDuration(matrix, current, index);
+        if(duration < nearestDuration){
+          nearest = index;
+          nearestDuration = duration;
+        }
+      });
+      if(nearest < 0 || !Number.isFinite(nearestDuration)){
+        throw new Error('No drivable route connects all selected stops.');
+      }
+      route.push(nearest);
+      remaining.delete(nearest);
+      current = nearest;
+    }
+
+    for(let pass=0; pass<4; pass++){
+      let improved = false;
+      for(let from=0; from<route.length; from++){
+        for(let to=0; to<route.length; to++){
+          if(from === to) continue;
+          const candidate = route.slice();
+          const item = candidate.splice(from, 1)[0];
+          candidate.splice(to, 0, item);
+          if(routeDurationTotal(candidate, matrix) < routeDurationTotal(route, matrix)){
+            route.splice(0, route.length, ...candidate);
+            improved = true;
+          }
+        }
+      }
+      if(!improved) break;
+    }
+    return route;
+  }
+
+  async function locateItems(items, button, defaultLabel){
+    if(!items.length){
+      mapTabStatus.textContent = mapSelectionMode === 'selected'
+        ? 'Select at least one return visit or temporary stop first.'
+        : 'There are no return visits or temporary stops to locate.';
+      return;
+    }
+    const pending = items.filter(item => !mapItemHasLocation(item));
+    if(!pending.length){
+      mapTabStatus.textContent = 'All stops in this selection are already located.';
+      return;
+    }
+    button.disabled = true;
+    let failed = 0;
+    let failureMessage = '';
+    try{
+      for(let i=0; i<pending.length; i++){
+        const item = pending[i];
+        button.textContent = `Locating ${i+1} of ${pending.length}…`;
+        mapTabStatus.textContent = `Locating ${item.name}…`;
+        const error = await locateMapItem(item);
+        if(error) failed++;
+      }
+    }catch(error){
+      console.error('Could not locate map stops:', error);
+      failureMessage = error.message || 'An unexpected error occurred while locating stops.';
+    }finally{
+      button.disabled = false;
+      button.textContent = defaultLabel;
+    }
+    mapRoute = null;
+    renderMapTab();
+    mapTabStatus.textContent = failureMessage
+      ? `Could not finish locating stops: ${failureMessage}`
+      : failed
+      ? `Located available stops. ${failed} could not be located; check its address or connection.`
+      : `Located ${pending.length} stop${pending.length === 1 ? '' : 's'}.`;
+  }
 
   document.getElementById('useGpsBtn').addEventListener('click', ()=>{
     if(!navigator.geolocation){
@@ -5215,6 +5552,7 @@
     navigator.geolocation.getCurrentPosition(
       (pos)=>{
         gpsOverride = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        mapRoute = null;
         renderMapTab();
         renderIndex(searchInput.value);
         renderHomeStatus();
@@ -5227,27 +5565,198 @@
     );
   });
 
-  document.getElementById('locateAllBtn').addEventListener('click', async ()=>{
-    const btn = document.getElementById('locateAllBtn');
-    const todo = order.map(id=>contacts[id]).filter(c => !c.lat && contactQuery(c));
-    if(!todo.length){ mapTabStatus.textContent = 'All cards with an address are already located.'; return; }
-    btn.disabled = true;
-    for(let i=0; i<todo.length; i++){
-      const c = todo[i];
-      btn.textContent = `Locating ${i+1} of ${todo.length}…`;
-      const result = await geocodeAddress(contactQuery(c));
-      if(!result.error){
-        c.lat = result.lat; c.lng = result.lng; c.geocodedAt = Date.now(); c.geocodedQuery = contactQuery(c);
-        await storageSet('rv-contact:' + c.id, JSON.stringify(c));
-      }
-      renderMapTab();
-      renderIndex(searchInput.value);
+  document.getElementById('addMapStopBtn').addEventListener('click', async ()=>{
+    const nameInput = document.getElementById('mapStopName');
+    const addressInput = document.getElementById('mapStopAddress');
+    const name = nameInput.value.trim();
+    const address = addressInput.value.trim();
+    if(!name || !address){
+      mapTabStatus.textContent = 'Enter both a name and an address for the temporary stop.';
+      return;
     }
-    btn.disabled = false; btn.textContent = '📍 Locate All Cards';
+    const stop = { id:uid(), name, address, lat:null, lng:null };
+    temporaryMapStops.push(stop);
+    selectedMapItems.add('temporary:' + stop.id);
+    mapSelectionMode = 'selected';
+    await saveTemporaryMapStops();
+    await saveSelectedMapItems();
+    await saveMapSelectionMode();
+    nameInput.value = '';
+    addressInput.value = '';
+    mapRoute = null;
+    renderMapTab();
+    mapTabStatus.textContent = 'Temporary stop added. Choose Locate Selected or Build Fastest Route to locate it.';
+  });
+
+  document.getElementById('locateAllBtn').addEventListener('click', async event=>{
+    mapSelectionMode = 'all';
+    mapRoute = null;
+    navigateRouteBtn.disabled = true;
+    mapRouteSummary.textContent = '';
+    await saveMapSelectionMode();
+    renderMapTab();
+    await locateItems(mapCandidateItems(), event.currentTarget, '📍 Locate All Cards & Stops');
+  });
+
+  document.getElementById('locateSelectedBtn').addEventListener('click', async event=>{
+    mapSelectionMode = 'selected';
+    mapRoute = null;
+    navigateRouteBtn.disabled = true;
+    mapRouteSummary.textContent = '';
+    await saveMapSelectionMode();
+    renderMapTab();
+    const items = mapCandidateItems().filter(item => selectedMapItems.has(item.key));
+    await locateItems(items, event.currentTarget, 'Locate Selected');
+  });
+
+  document.getElementById('buildRouteBtn').addEventListener('click', async event=>{
+    const button = event.currentTarget;
+    const base = currentBasePoint();
+    const items = mapCandidateItems().filter(item =>
+      mapSelectionMode === 'all' || selectedMapItems.has(item.key)
+    );
+    if(!base || !Number.isFinite(Number(base.lat)) || !Number.isFinite(Number(base.lng))){
+      mapTabStatus.textContent = 'Set a home location in Settings or allow live GPS before building a route.';
+      return;
+    }
+    if(!items.length){
+      mapTabStatus.textContent = mapSelectionMode === 'selected'
+        ? 'Select at least one return visit or temporary stop first.'
+        : 'There are no return visits or temporary stops to route.';
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Building route…';
+    mapRoute = null;
+    navigateRouteBtn.disabled = true;
+    mapRouteSummary.textContent = '';
+    try{
+      for(let i=0; i<items.length; i++){
+        const item = items[i];
+        if(mapItemHasLocation(item)) continue;
+        mapTabStatus.textContent = `Locating stop ${i+1} of ${items.length}: ${item.name}…`;
+        const error = await locateMapItem(item);
+        if(error){
+          throw new Error(error === 'no_address'
+            ? `${item.name} has no address saved.`
+            : `Could not locate ${item.name}; check the address or your connection.`);
+        }
+      }
+
+      const points = [{lat:Number(base.lat), lng:Number(base.lng)}].concat(items.map(item=>({
+        lat:Number(item.lat), lng:Number(item.lng)
+      })));
+      const coordinates = points.map(point=>`${point.lng},${point.lat}`).join(';');
+      mapTabStatus.textContent = 'Calculating driving times and stop order…';
+      const tableResponse = await fetch(`https://router.project-osrm.org/table/v1/driving/${coordinates}?annotations=duration`);
+      if(!tableResponse.ok) throw new Error(`The routing service returned HTTP ${tableResponse.status}.`);
+      const table = await tableResponse.json();
+      if(table.code !== 'Ok' || !Array.isArray(table.durations)){
+        throw new Error('The routing service could not calculate travel times for these locations.');
+      }
+
+      const orderOfStops = optimizeStopOrder(table.durations);
+      const orderedItems = orderOfStops.map(index=>items[index - 1]);
+      const orderedCoordinates = [points[0]].concat(orderOfStops.map(index=>points[index]))
+        .map(point=>`${point.lng},${point.lat}`).join(';');
+      mapTabStatus.textContent = 'Drawing the fastest estimated driving route…';
+      const routeResponse = await fetch(`https://router.project-osrm.org/route/v1/driving/${orderedCoordinates}?overview=full&geometries=geojson&steps=false`);
+      if(!routeResponse.ok) throw new Error(`The routing service returned HTTP ${routeResponse.status}.`);
+      const routeResult = await routeResponse.json();
+      const route = routeResult.code === 'Ok' && routeResult.routes && routeResult.routes[0];
+      if(!route || !route.geometry || !Array.isArray(route.geometry.coordinates)){
+        throw new Error('The routing service could not draw a route through these stops.');
+      }
+      mapRoute = {
+        origin:points[0],
+        stops:orderedItems,
+        geometry:route.geometry.coordinates.map(point=>[point[1], point[0]]),
+        legs:route.legs || [],
+        distance:route.distance,
+        duration:route.duration,
+        exactOrder:items.length <= 10
+      };
+      renderMapTab();
+    }catch(error){
+      console.error('Could not build map route:', error);
+      mapTabStatus.textContent = `Could not build route: ${error.message || 'check your connection and selected addresses.'}`;
+      mapRouteSummary.textContent = '';
+    }finally{
+      button.disabled = false;
+      button.textContent = 'Build Fastest Route';
+    }
+  });
+
+  navigateRouteBtn.addEventListener('click', ()=>{
+    if(!mapRoute){
+      mapTabStatus.textContent = 'Build a route before opening navigation.';
+      return;
+    }
+
+    const userAgent = navigator.userAgent || '';
+    const isIOS = /iPhone|iPad|iPod/i.test(userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent);
+    const iosVersion = userAgent.match(/OS\s+(\d+)[._](\d+)/);
+    const useAppleMaps = isIOS && (!iosVersion ||
+      Number(iosVersion[1]) > 18 ||
+      (Number(iosVersion[1]) === 18 && Number(iosVersion[2]) >= 4));
+    const stops = mapRoute.stops;
+    const waypointCount = Math.max(0, stops.length - 1);
+    if(!useAppleMaps && isMobile && waypointCount > 3){
+      mapTabStatus.textContent = 'Google Maps links on mobile support up to 3 intermediate stops. Select 4 or fewer return visits/temporary stops to transfer the whole route.';
+      return;
+    }
+    if(!useAppleMaps && waypointCount > 9){
+      mapTabStatus.textContent = 'Google Maps links support up to 9 intermediate stops. Select 10 or fewer return visits/temporary stops to transfer the whole route.';
+      return;
+    }
+
+    const coordinate = point => `${point.lat},${point.lng}`;
+    let navigationUrl;
+    let mapAppName;
+    if(useAppleMaps){
+      const url = new URL('https://maps.apple.com/directions');
+      url.searchParams.set('source', coordinate(mapRoute.origin));
+      url.searchParams.set('destination', coordinate(stops[stops.length - 1]));
+      stops.slice(0, -1).forEach(stop => url.searchParams.append('waypoint', coordinate(stop)));
+      url.searchParams.set('mode', 'driving');
+      url.searchParams.set('start', '0');
+      navigationUrl = url.toString();
+      mapAppName = 'Apple Maps';
+    }else{
+      const url = new URL('https://www.google.com/maps/dir/');
+      url.searchParams.set('api', '1');
+      url.searchParams.set('origin', coordinate(mapRoute.origin));
+      url.searchParams.set('destination', coordinate(stops[stops.length - 1]));
+      if(waypointCount){
+        url.searchParams.set('waypoints', stops.slice(0, -1).map(coordinate).join('|'));
+      }
+      url.searchParams.set('travelmode', 'driving');
+      url.searchParams.set('dir_action', 'navigate');
+      navigationUrl = url.toString();
+      mapAppName = 'Google Maps';
+    }
+    if(navigationUrl.length > 2048){
+      mapTabStatus.textContent = 'This route is too long to pass to Maps in one link. Select fewer stops and build the route again.';
+      return;
+    }
+
+    window.open(navigationUrl, '_blank', 'noopener,noreferrer');
+    mapTabStatus.textContent = `Opening the optimized route in ${mapAppName}.`;
+  });
+
+  document.getElementById('clearRouteBtn').addEventListener('click', ()=>{
+    mapRoute = null;
+    mapRouteSummary.textContent = '';
+    navigateRouteBtn.disabled = true;
+    renderMapTab();
   });
 
   function renderMapTab(){
     const base = currentBasePoint();
+    navigateRouteBtn.disabled = !mapRoute;
     if(locationMode === 'home'){
       mapTabStatus.textContent = homeLocation
         ? `Using home location: ${homeLocation.address}`
@@ -5262,7 +5771,11 @@
       }
     }
 
-    const located = order.map(id=>contacts[id]).filter(c => !c.archived && c.lat && c.lng);
+    renderMapStopPicker();
+    const visibleItems = mapCandidateItems().filter(item =>
+      mapSelectionMode === 'all' || selectedMapItems.has(item.key)
+    );
+    const located = visibleItems.filter(mapItemHasLocation);
 
     // map
     if(!fullMapInstance){
@@ -5273,18 +5786,38 @@
     }
     // clear old layers
     fullMapInstance.eachLayer(layer => {
-      if(layer instanceof L.Marker || layer instanceof L.CircleMarker) fullMapInstance.removeLayer(layer);
+      if(layer instanceof L.Marker || layer instanceof L.CircleMarker || layer instanceof L.Polyline){
+        fullMapInstance.removeLayer(layer);
+      }
     });
 
     const bounds = [];
-    located.forEach(c => {
-      L.marker([c.lat, c.lng]).addTo(fullMapInstance).bindPopup(escapeHtml(c.name) || 'Contact');
-      bounds.push([c.lat, c.lng]);
+    located.forEach(item => {
+      L.marker([item.lat, item.lng]).addTo(fullMapInstance).bindPopup(escapeHtml(item.name));
+      bounds.push([item.lat, item.lng]);
     });
     if(base){
       L.circleMarker([base.lat, base.lng], { radius:7, color:'#A83A2E', fillColor:'#A83A2E', fillOpacity:1 })
         .addTo(fullMapInstance).bindPopup('You');
       bounds.push([base.lat, base.lng]);
+    }
+    if(mapRoute){
+      L.polyline(mapRoute.geometry, {color:'#5D8F4A', weight:5, opacity:.85}).addTo(fullMapInstance);
+      mapRoute.geometry.forEach(point=>bounds.push(point));
+      mapRoute.stops.forEach((item, index)=>{
+        const numberIcon = L.divIcon({
+          className:'route-stop-icon',
+          html:String(index + 1),
+          iconSize:[26,26],
+          iconAnchor:[13,13]
+        });
+        L.marker([item.lat, item.lng], {icon:numberIcon}).addTo(fullMapInstance)
+          .bindPopup(`${index + 1}. ${escapeHtml(item.name)}`);
+      });
+      const totalDistance = fmtMiles(mapRoute.distance / 1609.344);
+      mapRouteSummary.textContent = `${mapRoute.exactOrder ? 'Fastest estimated route' : 'Estimated route (approximate stop order)'}: ${totalDistance}, ${formatRouteDuration(mapRoute.duration)}. Starts at your selected location and does not return to the start.`;
+    }else{
+      mapRouteSummary.textContent = '';
     }
     if(bounds.length > 1) fullMapInstance.fitBounds(bounds, { padding:[24,24] });
     else if(bounds.length === 1) fullMapInstance.setView(bounds[0], 13);
@@ -5294,22 +5827,42 @@
     // distance list
     distanceList.innerHTML = '';
     if(!located.length){
-      distanceList.innerHTML = '<div class="index-empty" style="color:#75708a;">No cards located yet. Tap "Locate All Cards" above.</div>';
+      distanceList.textContent = mapSelectionMode === 'selected'
+        ? 'No selected stops have been located yet. Tap "Locate Selected" above.'
+        : 'No stops located yet. Tap "Locate All Cards & Stops" above.';
       return;
     }
-    const rows = located.map(c => ({
-      c, dist: base ? haversineMiles(base.lat, base.lng, c.lat, c.lng) : null
+    const rows = located.map(item => ({
+      item, dist: base ? haversineMiles(base.lat, base.lng, item.lat, item.lng) : null
     }));
-    if(base) rows.sort((a,b)=> a.dist - b.dist);
-
-    rows.forEach(({c, dist}) => {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'distance-row';
-      row.innerHTML = `<span class="dr-name">${escapeHtml(c.name) || 'Unnamed card'}</span><span class="dr-dist">${dist !== null ? fmtMiles(dist) : ''}</span>`;
-      row.addEventListener('click', ()=>{ showView('visits'); selectCard(c.id); });
-      distanceList.appendChild(row);
-    });
+    if(mapRoute){
+      mapRoute.stops.forEach((item, index)=>{
+        const row = document.createElement(item.type === 'contact' ? 'button' : 'div');
+        if(item.type === 'contact'){
+          row.type = 'button';
+          row.addEventListener('click', ()=>{ showView('visits'); selectCard(item.contact.id); });
+        }
+        row.className = 'distance-row';
+        const leg = mapRoute.legs[index];
+        const legText = leg
+          ? `${fmtMiles(leg.distance / 1609.344)} · ${formatRouteDuration(leg.duration)}`
+          : '';
+        row.innerHTML = `<span class="dr-name">${index + 1}. ${escapeHtml(item.name)}</span><span class="dr-dist">${legText}</span>`;
+        distanceList.appendChild(row);
+      });
+    }else{
+      if(base) rows.sort((a,b)=> a.dist - b.dist);
+      rows.forEach(({item, dist}) => {
+        const row = document.createElement(item.type === 'contact' ? 'button' : 'div');
+        if(item.type === 'contact'){
+          row.type = 'button';
+          row.addEventListener('click', ()=>{ showView('visits'); selectCard(item.contact.id); });
+        }
+        row.className = 'distance-row';
+        row.innerHTML = `<span class="dr-name">${escapeHtml(item.name)}</span><span class="dr-dist">${dist !== null ? fmtMiles(dist) : ''}</span>`;
+        distanceList.appendChild(row);
+      });
+    }
   }
 
   (async ()=>{
@@ -5320,6 +5873,7 @@
     await loadTimeData();
     initYearSelects();
     await loadMapSettings();
+    await loadMapStopData();
     await loadLocationMode();
     await loadSectionCollapse();
     renderHomeStatus();
