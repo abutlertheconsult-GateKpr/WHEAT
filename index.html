@@ -613,14 +613,13 @@
   .update-notice-copy{ display:flex; flex-direction:column; gap:5px; font-size:13px; }
   .update-notice-copy strong{ color:var(--green); font-size:14px; }
   .update-notice-status{ color:var(--ink-soft); font-size:12px; }
-  .update-notice-actions{ display:flex; align-items:center; gap:8px; flex-shrink:0; }
+  .update-notice-actions{ display:flex; align-items:center; flex-shrink:0; }
   .update-notice-actions button{
     min-height:38px; padding:8px 12px; border-radius:8px; cursor:pointer;
     font:600 12px 'Inter', sans-serif;
   }
   .update-now-btn{ border:1px solid var(--green); background:var(--green); color:#17130d; }
   .update-now-btn:disabled{ opacity:.65; cursor:wait; }
-  .update-later-btn{ border:1px solid var(--manila-shadow); background:transparent; color:var(--ink-soft); }
   @media(max-width:560px){
     .update-notice{ align-items:stretch; flex-direction:column; gap:12px; padding:14px; }
     .update-notice-actions{ justify-content:flex-end; }
@@ -1485,16 +1484,15 @@
 
 <!-- TOAST NOTIFICATION -->
 <div class="toast" id="appToast"></div>
-<aside class="update-notice" id="updateNotice" role="status" aria-live="polite" hidden>
+<div class="update-notice" id="update-banner" role="status" aria-live="polite" hidden>
   <div class="update-notice-copy">
-    <strong>A new version is available. Would you like to update?</strong>
-    <span class="update-notice-status" id="updateNoticeStatus"></span>
+    <strong>A new version is available.</strong>
+    <span class="update-notice-status" id="update-status"></span>
   </div>
   <div class="update-notice-actions">
-    <button class="update-now-btn" id="updateNowBtn" type="button">Update Now</button>
-    <button class="update-later-btn" id="updateLaterBtn" type="button">Later</button>
+    <button class="update-now-btn" id="update-now" type="button">Update Now</button>
   </div>
-</aside>
+</div>
 
 <!-- DELETE CONFIRMATION MODAL -->
 <div class="modal-overlay" id="deleteConfirmOverlay">
@@ -5328,80 +5326,47 @@
 
 <script>
 (() => {
-   const VERSION_KEY = 'returnVisits:app-version';
-   const DISMISSED_VERSION_KEY = 'returnVisits:dismissed-update-version';
-   const notice = document.getElementById('updateNotice');
-   const noticeStatus = document.getElementById('updateNoticeStatus');
-   const updateNowBtn = document.getElementById('updateNowBtn');
-   const updateLaterBtn = document.getElementById('updateLaterBtn');
+   const VERSION_KEY = 'appVersion';
+   const CURRENT_VERSION = (()=>{
+     try{ return localStorage.getItem(VERSION_KEY) || '1'; }
+     catch(error){ console.warn('Could not read the accepted app version:', error); return '1'; }
+   })();
+
+   const banner = document.getElementById('update-banner');
+   const noticeStatus = document.getElementById('update-status');
+   const updateNowBtn = document.getElementById('update-now');
    let registration = null;
-   let candidateVersion = null;
-   let memoryVersion = null;
-   let memoryDismissedVersion = null;
+   let availableVersion = null;
+   let publishedVersion = null;
+   let waitingWorkerDetected = false;
 
-   function readStored(key, fallback){
-     try{ return localStorage.getItem(key); }
-     catch(error){ console.warn('Could not read update preference:', error); return fallback; }
-   }
-   function writeStored(key, value){
-     try{ localStorage.setItem(key, value); }
-     catch(error){ console.warn('Could not save update preference:', error); }
-     if(key === VERSION_KEY) memoryVersion = value;
-     if(key === DISMISSED_VERSION_KEY) memoryDismissedVersion = value;
-   }
-   function showNotice(version){
-     candidateVersion = version;
-     noticeStatus.textContent = '';
-     notice.hidden = false;
-   }
-   function hideNotice(){
-     notice.hidden = true;
-     candidateVersion = null;
+   function showUpdate(){
+     banner.hidden = false;
    }
 
-   async function fetchLatestVersion(){
+   async function checkAppVersion(){
      const url = new URL('./version.json', document.baseURI);
-     url.searchParams.set('check', Date.now().toString());
-     const response = await fetch(url.href, {
-       cache: 'no-store',
-       headers: { 'Cache-Control': 'no-cache' }
-     });
-     if(!response.ok) throw new Error(`Version check failed (HTTP ${response.status}).`);
-     const data = await response.json();
-     const version = Number(data.version);
-     if(!Number.isSafeInteger(version) || version < 1){
-       throw new Error('version.json must contain a positive integer version.');
-     }
-     return String(version);
-   }
-
-   async function checkForUpdates(){
+     url.searchParams.set('t', Date.now().toString());
      try{
-       const latestVersion = await fetchLatestVersion();
-       const storedVersion = readStored(VERSION_KEY, memoryVersion);
-       if(storedVersion === null){
-         writeStored(VERSION_KEY, latestVersion);
-         return;
+       const response = await fetch(url.href, { cache: 'no-store' });
+       if(!response.ok) throw new Error(`Version check failed (HTTP ${response.status}).`);
+       const data = await response.json();
+       const version = Number(data.version);
+       if(!Number.isSafeInteger(version) || version < 1){
+         throw new Error('version.json must contain a positive integer version.');
        }
-
-       const installedVersion = Number(storedVersion);
-       if(!Number.isSafeInteger(installedVersion) || installedVersion < 1){
-         writeStored(VERSION_KEY, latestVersion);
-         return;
-       }
-       if(Number(latestVersion) <= installedVersion){
-         hideNotice();
-         return;
-       }
-
-       const dismissedVersion = readStored(DISMISSED_VERSION_KEY, memoryDismissedVersion);
-       if(dismissedVersion === latestVersion){
-         hideNotice();
+       publishedVersion = String(version);
+       if(version > Number(CURRENT_VERSION)){
+         availableVersion = publishedVersion;
+         showUpdate();
        } else {
-         showNotice(latestVersion);
+         availableVersion = null;
+         if(!waitingWorkerDetected && !(registration && registration.waiting)){
+           banner.hidden = true;
+         }
        }
      }catch(error){
-       console.warn('Could not check for application updates:', error);
+       console.log('Version check failed:', error);
      }
    }
 
@@ -5465,11 +5430,10 @@
    }
 
    async function updateNow(){
-     if(!candidateVersion) return;
-     const version = candidateVersion;
      updateNowBtn.disabled = true;
      noticeStatus.textContent = 'Preparing the update…';
      try{
+       const version = availableVersion || publishedVersion || CURRENT_VERSION;
        const latestIndex = new URL('./index.html', document.baseURI);
        latestIndex.searchParams.set('update', version);
        latestIndex.searchParams.set('check', Date.now().toString());
@@ -5491,8 +5455,10 @@
          }
        }
 
-       writeStored(VERSION_KEY, version);
-       writeStored(DISMISSED_VERSION_KEY, '');
+       if(availableVersion){
+         try{ localStorage.setItem(VERSION_KEY, availableVersion); }
+         catch(error){ throw new Error('The update is ready, but the accepted version could not be saved.'); }
+       }
        const reloadUrl = new URL('./index.html', document.baseURI);
        reloadUrl.searchParams.set('update', version);
        window.location.replace(reloadUrl.href);
@@ -5504,10 +5470,6 @@
    }
 
    updateNowBtn.addEventListener('click', updateNow);
-   updateLaterBtn.addEventListener('click', ()=>{
-     if(candidateVersion) writeStored(DISMISSED_VERSION_KEY, candidateVersion);
-     hideNotice();
-   });
 
    if('serviceWorker' in navigator){
      window.addEventListener('load', ()=>{
@@ -5517,15 +5479,33 @@
          return;
        }
        navigator.serviceWorker.register('./sw.js')
-         .then(reg=>{ registration = reg; })
+         .then(async reg=>{
+           registration = reg;
+           if(reg.waiting){
+             waitingWorkerDetected = true;
+             showUpdate();
+           }
+           reg.addEventListener('updatefound', ()=>{
+             const worker = reg.installing;
+             if(!worker) return;
+             worker.addEventListener('statechange', ()=>{
+               if(worker.state === 'installed' && navigator.serviceWorker.controller){
+                 waitingWorkerDetected = true;
+                 showUpdate();
+               }
+             });
+           });
+           try{ await reg.update(); }
+           catch(error){ console.warn('Service-worker update check failed:', error); }
+         })
          .catch(error=>console.error('Service worker registration failed:', error));
      });
    }
 
-   checkForUpdates();
-   setInterval(checkForUpdates, 60 * 60 * 1000);
+   checkAppVersion();
+   setInterval(checkAppVersion, 60000);
    document.addEventListener('visibilitychange', ()=>{
-     if(document.visibilityState === 'visible') checkForUpdates();
+     if(document.visibilityState === 'visible') checkAppVersion();
    });
 })();
 </script>
