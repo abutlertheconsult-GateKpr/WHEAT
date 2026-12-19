@@ -53,6 +53,7 @@
     --paper-line:transparent;
     --cream-text:#F3F0FA;
     --focus:#D9A441;
+    --bottom-nav-height:67px;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;}
@@ -319,6 +320,7 @@
     width:60px; height:60px; flex-shrink:0;
     background:var(--green);
     border-radius:50%;
+    border:0; padding:0;
     color:var(--cream-text);
     font-family:'Inter', sans-serif;
     cursor:pointer;
@@ -327,6 +329,28 @@
   }
   .stamp-badge .num{ font-size:20px; line-height:1; font-weight:700; }
   .stamp-badge .lbl{ font-family:'Inter', sans-serif; font-size:7px; letter-spacing:.06em; opacity:.85; }
+  .interest-control{ position:relative; flex-shrink:0; }
+  .interest-roller{
+    position:absolute; top:calc(100% + 8px); left:0; z-index:20;
+    width:76px; padding:5px; border:1px solid var(--manila-shadow); border-radius:8px;
+    background:var(--manila); box-shadow:0 8px 20px rgba(0,0,0,.45);
+  }
+  .interest-roller[hidden]{ display:none; }
+  .interest-roller-list{
+    height:170px; overflow-y:auto; overscroll-behavior:contain;
+    scroll-snap-type:y mandatory; scrollbar-width:none; outline:none;
+  }
+  .interest-roller-list::-webkit-scrollbar{ display:none; }
+  .interest-roller-spacer{ height:68px; }
+  .interest-roller-option{
+    height:34px; display:flex; align-items:center; justify-content:center;
+    scroll-snap-align:center; font-size:17px; font-weight:600; color:var(--ink-soft);
+    cursor:pointer; user-select:none;
+  }
+  .interest-roller-option.selected{
+    color:var(--cream-text); background:rgba(217,164,65,.25); border-radius:5px;
+  }
+  .interest-roller-list:focus-visible{ outline:2px solid #E8C468; outline-offset:-2px; }
 
   .delete-btn{
     background:none; border:1px solid var(--ink-soft); color:var(--ink-soft);
@@ -775,16 +799,18 @@
   /* ---------- DAY MODAL ---------- */
   .modal-overlay{
     position:fixed; inset:0; background:rgba(10,12,15,.72);
-    display:flex; align-items:flex-start; justify-content:center; z-index:150;
+    display:flex; align-items:flex-start; justify-content:center; z-index:1200;
     opacity:0; pointer-events:none; transition:opacity .15s ease;
-    padding:calc(70px + env(safe-area-inset-top)) 20px 20px;
+    padding:calc(70px + env(safe-area-inset-top)) 20px calc(20px + var(--bottom-nav-height) + env(safe-area-inset-bottom));
     overflow-y:auto;
   }
   .modal-overlay.open{ opacity:1; pointer-events:auto; }
   .modal{
     background:linear-gradient(180deg, var(--manila) 0%, var(--manila-2) 100%);
     color:var(--ink); border-radius:8px; width:100%; max-width:380px;
-    max-height:85vh; overflow-y:auto;
+    max-height:calc(100vh - 157px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 157px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y:auto;
     padding:22px 22px 18px; box-shadow:0 30px 60px -20px rgba(0,0,0,.65);
     transform:translateY(10px); transition:transform .15s ease;
   }
@@ -880,12 +906,31 @@
   .section-header .section-title{
     font-family:'Inter', sans-serif; font-weight:700; font-size:13px;
     letter-spacing:.08em; text-transform:uppercase; color:var(--green);
+    border:0; padding:0; background:none; cursor:pointer; text-align:left;
+  }
+  .section-heading-main{ display:flex; align-items:center; gap:8px; min-width:0; }
+  .section-edit{
+    display:flex; align-items:center; justify-content:center;
+    width:26px; height:26px; padding:4px; border:0; border-radius:5px;
+    background:transparent; color:var(--ink-soft); cursor:pointer; flex-shrink:0;
+  }
+  .section-edit:hover{ background:rgba(255,255,255,.09); color:var(--cream-text); }
+  .section-edit .ui-icon{ width:15px; height:15px; }
+  .section-arrow{
+    display:flex; align-items:center; justify-content:center;
+    width:28px; height:28px; padding:0; border:0; background:transparent;
+    color:var(--ink-soft); cursor:pointer; flex-shrink:0;
   }
   .section-header .chevron{
     font-size:13px; color:var(--ink-soft); transition:transform .15s ease;
   }
   .section-header.collapsed .chevron{ transform:rotate(-90deg); }
   .section-body{ overflow:hidden; padding:18px 4px 6px; }
+  .section-summary{ display:grid; gap:8px; padding:0 0 8px; }
+  .section-summary-row{ display:flex; flex-wrap:wrap; gap:4px 10px; font-size:12px; line-height:1.55; }
+  .section-summary-label{ color:var(--ink-soft); flex:0 0 auto; }
+  .section-summary-value{ color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .section-summary-empty{ color:var(--ink-soft); font-size:12px; font-style:italic; }
   .visit-subheading{
     font-family:'Inter', sans-serif; font-weight:700; font-size:11px; letter-spacing:.08em;
     text-transform:uppercase; color:var(--ink-soft); margin-bottom:12px;
@@ -1765,6 +1810,7 @@
 
   // ---- collapsible card sections (persisted so the layout stays how you left it) ----
   const CARD_SECTIONS = ["Interest","Bible Study","Mood","Demographic Info","Address Info","Map","Return Visits","Notes"];
+  const MODAL_CARD_SECTIONS = ["Demographic Info","Address Info","Return Visits","Notes"];
   const DEFAULT_SECTION_COLLAPSE = {
     "Interest": false,
     "Mood": true,
@@ -1789,9 +1835,12 @@
       ? !!sectionCollapsed[name]
       : !!DEFAULT_SECTION_COLLAPSE[name];
     return `
-      <div class="section-header${collapsed ? ' collapsed' : ''}" data-section="${name}">
-        <span class="section-title">${name}</span>
-        <span class="chevron">▾</span>
+      <div class="section-header${collapsed ? ' collapsed' : ''}" data-section="${name}" aria-expanded="${!collapsed}">
+        <div class="section-heading-main">
+          <button type="button" class="section-title" aria-expanded="${!collapsed}">${name}</button>
+          ${MODAL_CARD_SECTIONS.includes(name) ? `<button type="button" class="section-edit" aria-label="Edit ${name}" title="Edit ${name}">${appIcon('edit')}</button>` : ''}
+        </div>
+        <button type="button" class="section-arrow" aria-label="Toggle ${name} section"><span class="chevron">▾</span></button>
       </div>
       <div class="section-body${collapsed ? ' collapsed' : ''}">
         ${contentHtml}
@@ -1799,15 +1848,19 @@
     `;
   }
   function wireSectionToggles(card){
+    const setCollapsed = (header, collapsed)=>{
+      const name = header.dataset.section;
+      const body = header.nextElementSibling;
+      sectionCollapsed[name] = collapsed;
+      header.classList.toggle('collapsed', collapsed);
+      header.setAttribute('aria-expanded', String(!collapsed));
+      header.querySelector('.section-title').setAttribute('aria-expanded', String(!collapsed));
+      body.classList.toggle('collapsed', collapsed);
+    };
     card.querySelectorAll('.section-header').forEach(header=>{
-      if(header.dataset.modalSection) return;
-      header.addEventListener('click', ()=>{
-        const name = header.dataset.section;
-        const body = header.nextElementSibling;
-        const collapsed = !sectionCollapsed[name];
-        sectionCollapsed[name] = collapsed;
-        header.classList.toggle('collapsed', collapsed);
-        body.classList.toggle('collapsed', collapsed);
+      header.addEventListener('click', event=>{
+        if(event.target.closest('.section-edit')) return;
+        setCollapsed(header, !header.classList.contains('collapsed'));
         saveSectionCollapse();
       });
     });
@@ -1815,21 +1868,13 @@
     const collapseBtn = card.querySelector('#collapseAllBtn');
     if(expandBtn){
       expandBtn.addEventListener('click', ()=>{
-        card.querySelectorAll('.section-header:not([data-modal-section])').forEach(header=>{
-          sectionCollapsed[header.dataset.section] = false;
-          header.classList.remove('collapsed');
-          header.nextElementSibling.classList.remove('collapsed');
-        });
+        card.querySelectorAll('.section-header').forEach(header=>setCollapsed(header, false));
         saveSectionCollapse();
       });
     }
     if(collapseBtn){
       collapseBtn.addEventListener('click', ()=>{
-        card.querySelectorAll('.section-header:not([data-modal-section])').forEach(header=>{
-          sectionCollapsed[header.dataset.section] = true;
-          header.classList.add('collapsed');
-          header.nextElementSibling.classList.add('collapsed');
-        });
+        card.querySelectorAll('.section-header').forEach(header=>setCollapsed(header, true));
         saveSectionCollapse();
       });
     }
@@ -3030,9 +3075,18 @@
 
       ${sectionWrap('Interest', `
         <div style="display:flex; align-items:center; gap:22px; flex-wrap:wrap;">
-          <div class="stamp-badge" id="interestStamp" title="Click to set interest level (1–10)">
-            <span class="num" id="interestNum">${c.interestLevel ?? '–'}</span>
-            <span class="lbl">Interest</span>
+          <div class="interest-control">
+            <button type="button" class="stamp-badge" id="interestStamp" title="Choose interest level (1–10)" aria-label="Choose interest level" aria-expanded="false">
+              <span class="num" id="interestNum">${c.interestLevel ?? '–'}</span>
+              <span class="lbl">Interest</span>
+            </button>
+            <div class="interest-roller" id="interestRoller" hidden>
+              <div class="interest-roller-list" id="interestRollerList" role="listbox" aria-label="Interest level from 1 to 10" tabindex="0">
+                <div class="interest-roller-spacer" aria-hidden="true"></div>
+                ${Array.from({length:10}, (_, index)=>`<div class="interest-roller-option" role="option" aria-selected="false" data-interest-level="${index + 1}">${index + 1}</div>`).join('')}
+                <div class="interest-roller-spacer" aria-hidden="true"></div>
+              </div>
+            </div>
           </div>
           <div class="field" style="flex:1; min-width:180px; margin-bottom:0;">
             <label>Three H's</label>
@@ -3212,8 +3266,60 @@
 
     stageInner.appendChild(card);
 
+    const sectionSummaryItem = (label, value)=>{
+      const text = Array.isArray(value) ? value.filter(Boolean).join(', ') : String(value || '').trim();
+      if(!text) return '';
+      return `<div class="section-summary-row"><span class="section-summary-label">${escapeHtml(label)}</span><span class="section-summary-value">${escapeHtml(text)}</span></div>`;
+    };
+    const sectionSummaryHtml = name=>{
+      let items = [];
+      if(name === 'Demographic Info'){
+        items = [
+          sectionSummaryItem('Provided by', c.returnProvidedBy),
+          sectionSummaryItem('Gender', c.gender),
+          sectionSummaryItem('Age group', c.ageGroup),
+          sectionSummaryItem('Approx. age', c.age),
+          sectionSummaryItem('Circumstance', c.circumstance),
+          sectionSummaryItem('Cultural background', c.culturalBackgrounds),
+          sectionSummaryItem('Religious background', c.religiousBackground),
+          sectionSummaryItem('Occupation', c.occupation),
+          sectionSummaryItem('First contacted', c.dateFirstContacted)
+        ];
+      } else if(name === 'Address Info'){
+        const cityLine = [c.city, c.state, c.zip].filter(Boolean).join(', ');
+        items = [
+          sectionSummaryItem('Address', c.address),
+          sectionSummaryItem('City / State / ZIP', cityLine),
+          sectionSummaryItem('Phone', c.phone),
+          sectionSummaryItem('Email', c.email)
+        ];
+      } else if(name === 'Return Visits'){
+        const initialCall = [c.initialCallDate, c.initialTopic, ...(c.initialScriptures || [])].filter(Boolean).join(' · ');
+        if(initialCall) items.push(sectionSummaryItem('Initial call', initialCall));
+        (c.returnVisits || []).forEach((visit, index)=>{
+          const details = [visit.date, visit.mood, ...(visit.scriptures || []), visit.topic, visit.completed ? 'Completed' : ''].filter(Boolean).join(' · ');
+          if(details) items.push(sectionSummaryItem(`Visit ${index + 1}`, details));
+        });
+      } else if(name === 'Notes'){
+        items = [
+          sectionSummaryItem('Notes', c.notes),
+          sectionSummaryItem('Links', (c.links || []).map(link=>link.label || link.url))
+        ];
+      }
+      items = items.filter(Boolean);
+      return items.length
+        ? items.join('')
+        : '<span class="section-summary-empty">No information added yet.</span>';
+    };
+    const refreshSectionSummary = name=>{
+      const summary = Array.from(card.querySelectorAll('.section-summary[data-summary]'))
+        .find(el=>el.dataset.summary === name);
+      if(summary) summary.innerHTML = sectionSummaryHtml(name);
+    };
+    const refreshSectionSummaries = ()=>MODAL_CARD_SECTIONS.forEach(refreshSectionSummary);
+
     // Keep these larger card sections in focused dialogs rather than inline.
-    ['Demographic Info', 'Address Info', 'Return Visits', 'Notes'].forEach(name=>{
+    MODAL_CARD_SECTIONS.forEach(name=>{
       const header = Array.from(card.querySelectorAll('.section-header'))
         .find(el=>el.dataset.section === name);
       if(!header) return;
@@ -3233,18 +3339,21 @@
       while(sectionBody.firstChild) modalBody.appendChild(sectionBody.firstChild);
       card.appendChild(overlay);
 
-      header.dataset.modalSection = 'true';
-      header.classList.remove('collapsed');
-      header.querySelector('.chevron').textContent = '↗';
-      sectionBody.classList.remove('collapsed');
-      sectionBody.innerHTML = `<button type="button" class="chip">Open ${name}</button>`;
+      sectionBody.innerHTML = `<div class="section-summary" data-summary="${name}"></div>`;
+      refreshSectionSummary(name);
 
       const closeModal = ()=>overlay.classList.remove('open');
       const openModal = ()=>overlay.classList.add('open');
-      header.addEventListener('click', openModal);
-      sectionBody.querySelector('button').addEventListener('click', openModal);
+      header.querySelector('.section-edit').addEventListener('click', event=>{
+        event.stopPropagation();
+        openModal();
+      });
       overlay.querySelector('.modal-close').addEventListener('click', closeModal);
       overlay.addEventListener('click', e=>{ if(e.target === overlay) closeModal(); });
+      const scheduleSummaryRefresh = ()=>requestAnimationFrame(()=>refreshSectionSummary(name));
+      modalBody.addEventListener('input', scheduleSummaryRefresh);
+      modalBody.addEventListener('change', scheduleSummaryRefresh);
+      modalBody.addEventListener('click', scheduleSummaryRefresh);
     });
 
     const addRvModal = document.createElement('div');
@@ -3413,6 +3522,7 @@
       circumstanceInput.value = '';
       renderCircumstanceChips();
       scheduleSave(c.id);
+      refreshSectionSummary('Demographic Info');
     };
     card.querySelector('#addCircumstanceBtn').addEventListener('click', addCircumstance);
     circumstanceInput.addEventListener('keydown', e=>{
@@ -3466,6 +3576,7 @@
       }
       cultureInput.value = '';
       renderCultureChips();
+      refreshSectionSummary('Demographic Info');
     };
     card.querySelector('#addCultureBtn').addEventListener('click', addCulture);
     cultureInput.addEventListener('keydown', e=>{
@@ -3577,15 +3688,87 @@
 
     // interest stamp
     const stamp = card.querySelector('#interestStamp');
-    stamp.addEventListener('click', ()=>{
-      const input = prompt('Interest level (1–10):', c.interestLevel ?? '');
-      if(input === null) return;
-      const n = parseInt(input, 10);
-      if(!isNaN(n) && n>=1 && n<=10){
-        c.interestLevel = n;
-        card.querySelector('#interestNum').textContent = n;
-        scheduleSave(c.id);
+    const interestRoller = card.querySelector('#interestRoller');
+    const interestRollerList = card.querySelector('#interestRollerList');
+    const interestOptions = Array.from(interestRollerList.querySelectorAll('[data-interest-level]'));
+    let interestRollerTouched = false;
+    let interestRollerTimer = null;
+    const selectedInterestLevel = ()=>{
+      const level = Math.round(interestRollerList.scrollTop / 34) + 1;
+      return Math.max(1, Math.min(10, level));
+    };
+    const updateInterestRollerSelection = ()=>{
+      const level = selectedInterestLevel();
+      interestOptions.forEach(option=>{
+        const selected = Number(option.dataset.interestLevel) === level;
+        option.classList.toggle('selected', selected);
+        option.setAttribute('aria-selected', String(selected));
+      });
+      return level;
+    };
+    const saveInterestLevel = level=>{
+      c.interestLevel = level;
+      card.querySelector('#interestNum').textContent = level;
+      scheduleSave(c.id);
+    };
+    const closeInterestRoller = ()=>{
+      if(interestRollerTimer){
+        clearTimeout(interestRollerTimer);
+        interestRollerTimer = null;
+        if(interestRollerTouched) saveInterestLevel(updateInterestRollerSelection());
       }
+      interestRollerTouched = false;
+      interestRoller.hidden = true;
+      stamp.setAttribute('aria-expanded', 'false');
+    };
+    const openInterestRoller = ()=>{
+      interestRoller.hidden = false;
+      stamp.setAttribute('aria-expanded', 'true');
+      interestRollerTouched = false;
+      interestRollerList.scrollTop = ((Number(c.interestLevel) || 5) - 1) * 34;
+      updateInterestRollerSelection();
+      interestRollerList.focus({preventScroll:true});
+    };
+    stamp.addEventListener('click', ()=>{
+      if(interestRoller.hidden) openInterestRoller();
+      else closeInterestRoller();
+    });
+    interestRollerList.addEventListener('scroll', ()=>{
+      const level = updateInterestRollerSelection();
+      if(!interestRollerTouched) return;
+      clearTimeout(interestRollerTimer);
+      interestRollerTimer = setTimeout(()=>{
+        saveInterestLevel(level);
+        interestRollerTouched = false;
+        interestRollerTimer = null;
+      }, 140);
+    }, {passive:true});
+    interestRollerList.addEventListener('wheel', ()=>{ interestRollerTouched = true; }, {passive:true});
+    interestRollerList.addEventListener('pointerdown', ()=>{ interestRollerTouched = true; });
+    interestRollerList.addEventListener('touchstart', ()=>{ interestRollerTouched = true; }, {passive:true});
+    interestRollerList.addEventListener('click', event=>{
+      const option = event.target.closest('[data-interest-level]');
+      if(!option) return;
+      clearTimeout(interestRollerTimer);
+      interestRollerTimer = null;
+      saveInterestLevel(Number(option.dataset.interestLevel));
+      interestRollerTouched = false;
+      closeInterestRoller();
+    });
+    interestRollerList.addEventListener('keydown', event=>{
+      if(event.key === 'Escape'){
+        closeInterestRoller();
+      } else if(event.key === 'ArrowDown' || event.key === 'ArrowUp'){
+        event.preventDefault();
+        interestRollerTouched = true;
+        interestRollerList.scrollBy({top:event.key === 'ArrowDown' ? 34 : -34, behavior:'smooth'});
+      } else if(event.key === 'Enter'){
+        saveInterestLevel(updateInterestRollerSelection());
+        closeInterestRoller();
+      }
+    });
+    card.addEventListener('click', event=>{
+      if(!interestRoller.hidden && !event.target.closest('.interest-control')) closeInterestRoller();
     });
 
     // delete
@@ -3666,6 +3849,7 @@
       scheduleSave(c.id);
       renderRVList();
       updateIndexRowLive();
+      refreshSectionSummaries();
       closeAddRvModal();
     });
 
