@@ -765,6 +765,12 @@
     font-family:'Inter', sans-serif; font-size:13px; font-weight:700; color:var(--green-2);
     text-align:right; margin:12px 0 18px;
   }
+  .monthly-import-choice{
+    margin-top:12px; padding:12px; border:1px solid var(--manila-shadow); border-radius:6px;
+    background:rgba(255,255,255,.04);
+  }
+  .monthly-import-choice p{ margin:0 0 10px; font-size:12px; line-height:1.55; color:var(--ink); }
+  .monthly-import-choice-actions{ display:flex; flex-wrap:wrap; gap:8px; }
   .home-ministry-charts{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:12px; }
   .home-ministry-chart{
     min-width:0; background:rgba(255,255,255,.04); border:1px solid var(--manila-shadow);
@@ -1754,6 +1760,14 @@
       <div class="field">
         <label>Notes</label>
         <textarea id="modalNotes" rows="1" placeholder="What did you do? Where?"></textarea>
+      </div>
+      <div class="monthly-import-choice" id="monthlyImportChoice" hidden>
+        <p id="monthlyImportChoiceMessage"></p>
+        <div class="monthly-import-choice-actions">
+          <button type="button" class="chip" id="dailyHoursAlreadyIncludedBtn">Already included</button>
+          <button type="button" class="save-card-btn" id="dailyHoursAddToMonthBtn">Add on top</button>
+          <button type="button" class="delete-btn" id="dailyHoursChoiceBackBtn">Back</button>
+        </div>
       </div>
     </div>
     <div class="modal-foot">
@@ -4006,7 +4020,8 @@
       return entry.activities.map(activity=>({
         type: activity.type || MINISTRY_TYPES[0],
         hours: parseInt(activity.hours, 10) || 0,
-        minutes: parseInt(activity.minutes, 10) || 0
+        minutes: parseInt(activity.minutes, 10) || 0,
+        includedInMonthlyImport: activity.includedInMonthlyImport === true
       }));
     }
     const minutes = (parseInt(entry.hours, 10) || 0) * 60 + (parseInt(entry.minutes, 10) || 0);
@@ -4015,6 +4030,12 @@
   function timeEntryTotalMinutes(entry){
     if(Array.isArray(entry.activities)) return entry.activities.reduce((total, activity)=>total + activityMinutes(activity), 0);
     return (parseInt(entry.hours, 10) || 0) * 60 + (parseInt(entry.minutes, 10) || 0);
+  }
+  function timeEntryMonthlyMinutes(entry, monthlyImportExists){
+    return entryActivities(entry).reduce((total, activity)=>{
+      if(monthlyImportExists && activity.includedInMonthlyImport) return total;
+      return total + activityMinutes(activity);
+    }, 0);
   }
 
   async function loadTimeData(){
@@ -4149,13 +4170,21 @@
     await storageSet('monthly-manual-totals', JSON.stringify(monthlyManualTotals));
   }
 
+  function monthlyImportedMinutesForKey(key){
+    return (monthlyImportedActivities[key] || []).reduce(
+      (total, activity)=>total + (parseInt(activity.minutes, 10) || 0),
+      0
+    );
+  }
+
   function dailySumForMonth(year, month){
     const daysInMonth = new Date(year, month+1, 0).getDate();
     let total = 0;
+    const hasImportedMonthlyHours = monthlyImportedMinutesForKey(monthKey(year, month)) > 0;
     for(let d=1; d<=daysInMonth; d++){
       const k = dateKey(year, month, d);
       const e = timeEntries[k];
-      if(e) total += timeEntryTotalMinutes(e);
+      if(e) total += timeEntryMonthlyMinutes(e, hasImportedMonthlyHours);
     }
     return total;
   }
@@ -4166,10 +4195,7 @@
     const baseMinutes = Object.prototype.hasOwnProperty.call(monthlyManualTotals, key)
       ? (parseInt(monthlyManualTotals[key], 10) || 0)
       : dailySumForMonth(year, month);
-    const importedMinutes = (monthlyImportedActivities[key] || []).reduce(
-      (total, activity)=>total + (parseInt(activity.minutes, 10) || 0),
-      0
-    );
+    const importedMinutes = monthlyImportedMinutesForKey(key);
     return baseMinutes + importedMinutes;
   }
 
@@ -4229,7 +4255,12 @@
       const dt = new Date(y, m-1, d);
       if(dt >= start && dt <= end){
         const e = timeEntries[k];
-        total += timeEntryTotalMinutes(e);
+        const monthStart = new Date(y, m-1, 1);
+        const monthEnd = new Date(y, m, 0, 23, 59, 59);
+        const wholeMonthInRange = monthStart >= start && monthEnd <= end;
+        const monthlyImportIncluded = wholeMonthInRange
+          && monthlyImportedMinutesForKey(monthKey(y, m-1)) > 0;
+        total += timeEntryMonthlyMinutes(e, monthlyImportIncluded);
       }
     });
     return total;
@@ -4431,9 +4462,14 @@
   const modalDeleteBtn = document.getElementById('modalDeleteBtn');
   const ministryEntriesEl = document.getElementById('ministryEntries');
   const ministryDayTotal = document.getElementById('ministryDayTotal');
+  const monthlyImportChoice = document.getElementById('monthlyImportChoice');
+  const monthlyImportChoiceMessage = document.getElementById('monthlyImportChoiceMessage');
+  const modalSaveBtn = document.getElementById('modalSaveBtn');
 
   function openDayModal(key){
     openEntryKey = key;
+    monthlyImportChoice.hidden = true;
+    modalSaveBtn.style.display = '';
     const [y,m,d] = key.split('-').map(Number);
     modalDateLabel.textContent = `${MONTH_NAMES[m-1]} ${d}, ${y}`;
     const entry = timeEntries[key];
@@ -4511,7 +4547,7 @@
     ministryEntriesEl.lastElementChild.querySelector('.ministry-hours').focus();
   });
 
-  document.getElementById('modalSaveBtn').addEventListener('click', async ()=>{
+  async function saveDayEntry(includedInMonthlyImport){
     if(!openEntryKey) return;
     const activities = [...ministryEntriesEl.querySelectorAll('.ministry-entry-row')].map(row=>({
       type: row.querySelector('[data-ministry-type]').value,
@@ -4520,20 +4556,52 @@
     })).filter(activity=>activityMinutes(activity) > 0);
     const totalMinutes = activities.reduce((total, activity)=>total + activityMinutes(activity), 0);
     const notes = modalNotes.value.trim();
+    const savedActivities = activities.map(activity=>({
+      ...activity,
+      includedInMonthlyImport: totalMinutes > 0 && includedInMonthlyImport
+    }));
     if(totalMinutes === 0 && !notes){
       delete timeEntries[openEntryKey];
     } else {
       timeEntries[openEntryKey] = {
         hours: Math.floor(totalMinutes/60),
         minutes: totalMinutes%60,
-        activities,
+        activities:savedActivities,
         notes,
         updatedAt: Date.now()
       };
     }
     await saveTimeEntries();
+    monthlyImportChoice.hidden = true;
+    modalSaveBtn.style.display = '';
     closeDayModal();
     renderCalendar();
+  }
+
+  modalSaveBtn.addEventListener('click', async ()=>{
+    if(!openEntryKey) return;
+    const totalMinutes = [...ministryEntriesEl.querySelectorAll('.ministry-entry-row')].reduce((total, row)=>{
+      return total + activityMinutes({
+        hours: row.querySelector('.ministry-hours').value,
+        minutes: row.querySelector('.ministry-minutes').value
+      });
+    }, 0);
+    const [year, month] = openEntryKey.split('-').map(Number);
+    const importedMinutes = monthlyImportedMinutesForKey(monthKey(year, month-1));
+    if(totalMinutes > 0 && importedMinutes > 0){
+      monthlyImportChoiceMessage.textContent = `This month already has ${fmtHM(importedMinutes)} imported. Are these daily hours already included in that total, or should they be added on top?`;
+      monthlyImportChoice.hidden = false;
+      modalSaveBtn.style.display = 'none';
+      document.getElementById('dailyHoursAlreadyIncludedBtn').focus();
+      return;
+    }
+    await saveDayEntry(false);
+  });
+  document.getElementById('dailyHoursAlreadyIncludedBtn').addEventListener('click', ()=>saveDayEntry(true));
+  document.getElementById('dailyHoursAddToMonthBtn').addEventListener('click', ()=>saveDayEntry(false));
+  document.getElementById('dailyHoursChoiceBackBtn').addEventListener('click', ()=>{
+    monthlyImportChoice.hidden = true;
+    modalSaveBtn.style.display = '';
   });
 
   modalDeleteBtn.addEventListener('click', async ()=>{
@@ -5039,7 +5107,13 @@
       const [year, month, day] = key.split('-').map(Number);
       const date = new Date(year, month-1, day);
       if(date < start || date > end) return;
+      const monthStart = new Date(year, month-1, 1);
+      const monthEnd = new Date(year, month, 0, 23, 59, 59);
+      const wholeMonthInRange = monthStart >= start && monthEnd <= end;
+      const monthlyImportIncluded = wholeMonthInRange
+        && monthlyImportedMinutesForKey(monthKey(year, month-1)) > 0;
       entryActivities(timeEntries[key]).forEach(activity=>{
+        if(monthlyImportIncluded && activity.includedInMonthlyImport) return;
         const minutes = activityMinutes(activity);
         if(minutes > 0) totals[activity.type] = (totals[activity.type] || 0) + minutes;
       });

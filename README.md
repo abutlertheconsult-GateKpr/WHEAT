@@ -30,7 +30,7 @@ Publishing an update
 3. Wait for GitHub Pages to publish. Users will see the update notice the next time their app checks; the check bypasses the service-worker cache.
 4. Users select **Update Now** to install and reload. The banner stays visible until then, and their browser storage is not cleared.
 
-Import ministry time and return visits from **Settings → Import Time & Return Visits**. Create either a monthly template (`Year`, `Month`, `Hour Type`, `Hours`, `Minutes`, `Return Visits`) or a daily template (`Year`, `Date`, `Hour Type`, `Hours`, `Minutes`, `Return Visit Name`, `Return Visits`), fill in rows, and import the workbook. Custom hour types are added automatically; daily return visits are added to an existing matching contact or a new contact is created. Monthly totals are stored by month because they do not have individual dates.
+Import ministry time and return visits from **Settings → Import Time & Return Visits**. Create either a monthly template (`Year`, `Month`, `Hour Type`, `Hours`, `Minutes`, `Return Visits`) or a daily template (`Year`, `Date`, `Hour Type`, `Hours`, `Minutes`, `Return Visit Name`, `Return Visits`), fill in rows, and import the workbook. Custom hour types are added automatically; daily return visits are added to an existing matching contact or a new contact is created. Monthly totals are stored by month because they do not have individual dates. When saving daily hours in a month with imported hours, choose whether those hours are already included in the monthly total or should be added on top.
 
 Create a separate return-visit contact template with `First Name`, `Last Name`, `Address`, and `Initial Visit Date` to add or update contacts in bulk. The initial visit date is saved as the contact's Initial Call Date.
 
