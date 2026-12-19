@@ -17,6 +17,12 @@
     document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"><\/script>');
   }
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+  if (typeof XLSX === 'undefined') {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>');
+  }
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <!-- PWA -->
@@ -987,8 +993,17 @@
         <canvas id="homeChart"></canvas>
       </div>
 
+      <div id="homePieCharts">
       <div class="divider"><span>Ministry Types</span></div>
       <div class="home-ministry-charts">
+        <div class="home-ministry-chart">
+          <h3>Hours by Day of Week</h3>
+          <p class="settings-hint">Share of daily logged hours across all recorded dates.</p>
+          <div class="home-ministry-chart-body">
+            <canvas id="homeWeekdayChart"></canvas>
+            <div class="home-ministry-empty" id="homeWeekdayEmpty">No daily ministry time logged yet.</div>
+          </div>
+        </div>
         <div class="home-ministry-chart">
           <h3>This Month</h3>
           <div class="home-ministry-chart-body">
@@ -1003,6 +1018,7 @@
             <div class="home-ministry-empty" id="homeMinistryYearEmpty">No ministry time logged this service year.</div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -1416,6 +1432,26 @@
           </div>
           <div class="chipset" id="customMinistryTypesList"></div>
         </div>
+      </div>
+
+      <div class="divider"><span>Import Time &amp; Return Visits</span></div>
+      <div class="settings-section">
+        <p class="settings-hint">Create an Excel template, fill it in, then import it here. Monthly templates record a month total; daily templates can also create named return-visit cards automatically. Supported files: .xlsx, .xls, or .csv.</p>
+        <div class="backup-row" style="margin-bottom:12px;">
+          <button type="button" class="backup-btn" id="createMonthlyTemplateBtn">Create Monthly Template</button>
+          <button type="button" class="backup-btn" id="createDailyTemplateBtn">Create Daily Template</button>
+        </div>
+        <div class="backup-row">
+          <button type="button" class="backup-btn" id="importMinistryFileBtn">Import Filled Template</button>
+          <input type="file" id="importMinistryFile" accept=".xlsx,.xls,.csv" style="display:none;">
+          <span class="map-status" id="ministryImportStatus" style="margin:0;"></span>
+        </div>
+      </div>
+
+      <div class="divider"><span>Home Pie Charts</span></div>
+      <div class="settings-section">
+        <p class="settings-hint">Show or hide the ministry type and hours-by-day pie charts on Home. They are shown by default.</p>
+        <label class="role-active"><input type="checkbox" id="showPieChartsToggle" checked> Show all pie charts</label>
       </div>
 
       <div class="divider"><span>Service Year</span></div>
@@ -2201,7 +2237,8 @@
       // delete every other known key this app writes to storage
       const keysToClear = [
         'rv-index', 'time-entries', 'time-settings', 'time-schedule',
-        'monthly-manual-totals', 'map-settings', 'map-location-mode',
+        'monthly-manual-totals', 'monthly-imported-activities', 'monthly-imported-return-visits',
+        'map-settings', 'map-location-mode',
         'map-temporary-stops', 'map-selected-stops', 'map-selection-mode',
         'card-section-collapse', 'schedule-presets',
         'custom-circumstances', 'custom-cultural-backgrounds'
@@ -3706,7 +3743,7 @@
     navBtns.forEach(b => b.classList.toggle('active', b.dataset.view === name));
     if(name === 'home') renderHome();
     if(name === 'time') renderCalendar();
-    if(name === 'settings'){ renderRoleList(); renderPresetList(); renderMinistrySettings(); renderHomeStatus(); }
+    if(name === 'settings'){ renderRoleList(); renderPresetList(); renderMinistrySettings(); renderHomeStatus(); applyPieChartVisibility(); }
     if(name === 'map') renderMapTab();
   }
   navBtns.forEach(b => b.addEventListener('click', ()=> showView(b.dataset.view)));
@@ -3718,7 +3755,7 @@
   let timeEntries = {};
   let timeSettings = {
     roles: [], activeRoleId: null, yearStart:{month:1, day:1}, yearEnd:{month:12, day:31},
-    defaultMinistryType: MINISTRY_TYPES[0], customMinistryTypes: []
+    defaultMinistryType: MINISTRY_TYPES[0], customMinistryTypes: [], showPieCharts: true
   };
   let schedule = { mode: 'off', weekly: {0:0,1:0,2:0,3:0,4:0,5:0,6:0}, monthlyDaily: 0, weeklyFlatTotal: 0 };
   let schedulePresets = []; // [{ id, name, mode, weekly, monthlyDaily, weeklyFlatTotal }]
@@ -3758,12 +3795,13 @@
         timeSettings = Object.assign(
           {
             roles: [], activeRoleId: null, yearStart:{month:1,day:1}, yearEnd:{month:12,day:31},
-            defaultMinistryType: MINISTRY_TYPES[0], customMinistryTypes: []
+            defaultMinistryType: MINISTRY_TYPES[0], customMinistryTypes: [], showPieCharts: true
           },
           parsed
         );
       }
     }catch(e){ /* keep defaults */ }
+    if(typeof timeSettings.showPieCharts !== 'boolean') timeSettings.showPieCharts = true;
     timeSettings.customMinistryTypes = Array.isArray(timeSettings.customMinistryTypes)
       ? [...new Set(timeSettings.customMinistryTypes.map(type=>String(type || '').trim()).filter(type=>type && !MINISTRY_TYPES.includes(type)))]
       : [];
@@ -3792,6 +3830,7 @@
     }catch(e){ /* keep defaults */ }
 
     await loadMonthlyManualTotals();
+    await loadMonthlyImportedData();
 
     const presetsVal = await storageGet('schedule-presets');
     try{ schedulePresets = presetsVal ? JSON.parse(presetsVal) : []; }catch(e){ schedulePresets = []; }
@@ -3855,6 +3894,24 @@
     const val = await storageGet('monthly-manual-totals');
     try{ monthlyManualTotals = val ? JSON.parse(val) : {}; }catch(e){ monthlyManualTotals = {}; }
   }
+  let monthlyImportedActivities = {};
+  let monthlyImportedReturnVisitTotals = {};
+  async function loadMonthlyImportedData(){
+    const [activitiesValue, visitsValue] = await Promise.all([
+      storageGet('monthly-imported-activities'),
+      storageGet('monthly-imported-return-visits')
+    ]);
+    try{ monthlyImportedActivities = activitiesValue ? JSON.parse(activitiesValue) : {}; }catch(e){ monthlyImportedActivities = {}; }
+    try{ monthlyImportedReturnVisitTotals = visitsValue ? JSON.parse(visitsValue) : {}; }catch(e){ monthlyImportedReturnVisitTotals = {}; }
+    if(!monthlyImportedActivities || typeof monthlyImportedActivities !== 'object' || Array.isArray(monthlyImportedActivities)) monthlyImportedActivities = {};
+    if(!monthlyImportedReturnVisitTotals || typeof monthlyImportedReturnVisitTotals !== 'object' || Array.isArray(monthlyImportedReturnVisitTotals)) monthlyImportedReturnVisitTotals = {};
+  }
+  async function saveMonthlyImportedData(){
+    await Promise.all([
+      storageSet('monthly-imported-activities', JSON.stringify(monthlyImportedActivities)),
+      storageSet('monthly-imported-return-visits', JSON.stringify(monthlyImportedReturnVisitTotals))
+    ]);
+  }
   async function saveMonthlyManualTotals(){
     await storageSet('monthly-manual-totals', JSON.stringify(monthlyManualTotals));
   }
@@ -3873,10 +3930,14 @@
   // Total for a month: manual override if one is set, otherwise the sum of daily entries
   function monthTotalMinutes(year, month){
     const key = monthKey(year, month);
-    if(Object.prototype.hasOwnProperty.call(monthlyManualTotals, key)){
-      return monthlyManualTotals[key];
-    }
-    return dailySumForMonth(year, month);
+    const baseMinutes = Object.prototype.hasOwnProperty.call(monthlyManualTotals, key)
+      ? (parseInt(monthlyManualTotals[key], 10) || 0)
+      : dailySumForMonth(year, month);
+    const importedMinutes = (monthlyImportedActivities[key] || []).reduce(
+      (total, activity)=>total + (parseInt(activity.minutes, 10) || 0),
+      0
+    );
+    return baseMinutes + importedMinutes;
   }
 
   function computeMonthStats(year, month){
@@ -4671,7 +4732,11 @@
     const now = new Date();
     const curMonth = now.getMonth(), curYear = now.getFullYear();
 
-    let rvMonth = 0, rvYear = 0, newMonth = 0, newYear = 0;
+    let rvMonth = monthlyImportedReturnVisitTotals[monthKey(curYear, curMonth)] || 0;
+    let rvYear = Object.keys(monthlyImportedReturnVisitTotals).reduce((total, key)=>{
+      return key.slice(0,4) === String(curYear) ? total + (parseInt(monthlyImportedReturnVisitTotals[key], 10) || 0) : total;
+    }, 0);
+    let newMonth = 0, newYear = 0;
     order.forEach(id => {
       const c = contacts[id];
       if(c.archived) return;
@@ -4722,6 +4787,17 @@
 
     renderHomeChart();
     renderHomeMinistryCharts();
+    renderHomeWeekdayChart();
+  }
+
+  function applyPieChartVisibility(){
+    const show = timeSettings.showPieCharts !== false;
+    document.getElementById('homePieCharts').style.display = show ? '' : 'none';
+    document.getElementById('showPieChartsToggle').checked = show;
+    if(show && views.home.classList.contains('active')){
+      renderHomeMinistryCharts();
+      renderHomeWeekdayChart();
+    }
   }
 
   function ministryMinutesInRange(start, end){
@@ -4732,6 +4808,16 @@
       if(date < start || date > end) return;
       entryActivities(timeEntries[key]).forEach(activity=>{
         const minutes = activityMinutes(activity);
+        if(minutes > 0) totals[activity.type] = (totals[activity.type] || 0) + minutes;
+      });
+    });
+    Object.keys(monthlyImportedActivities).forEach(key=>{
+      const [year, month] = key.split('-').map(Number);
+      const monthStart = new Date(year, month-1, 1);
+      const monthEnd = new Date(year, month, 0, 23, 59, 59);
+      if(monthStart < start || monthEnd > end) return;
+      (monthlyImportedActivities[key] || []).forEach(activity=>{
+        const minutes = parseInt(activity.minutes, 10) || 0;
         if(minutes > 0) totals[activity.type] = (totals[activity.type] || 0) + minutes;
       });
     });
@@ -4781,6 +4867,7 @@
   }
 
   function renderHomeMinistryCharts(){
+    if(timeSettings.showPieCharts === false) return;
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthEnd = new Date(now.getFullYear(), now.getMonth()+1, 0, 23, 59, 59);
@@ -4793,6 +4880,55 @@
       'homeMinistryYearChart', 'homeMinistryYearEmpty', 'this service year',
       yearRange.start, yearRange.end, homeMinistryYearChartInstance
     );
+  }
+
+  let homeWeekdayChartInstance = null;
+  function renderHomeWeekdayChart(){
+    if(timeSettings.showPieCharts === false) return;
+    const canvas = document.getElementById('homeWeekdayChart');
+    const empty = document.getElementById('homeWeekdayEmpty');
+    if(homeWeekdayChartInstance){
+      homeWeekdayChartInstance.destroy();
+      homeWeekdayChartInstance = null;
+    }
+    const labels = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+    const totals = Array(7).fill(0);
+    Object.keys(timeEntries).forEach(key=>{
+      const [year, month, day] = key.split('-').map(Number);
+      const weekday = (new Date(year, month-1, day).getDay() + 6) % 7;
+      totals[weekday] += timeEntryTotalMinutes(timeEntries[key]);
+    });
+    const total = totals.reduce((sum, minutes)=>sum + minutes, 0);
+    if(typeof Chart === 'undefined'){
+      canvas.style.display = 'none';
+      empty.textContent = 'Chart could not load — check your internet connection and reopen this page.';
+      empty.style.display = 'block';
+      return;
+    }
+    if(!total){
+      canvas.style.display = 'none';
+      empty.textContent = 'No daily ministry time logged yet.';
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    canvas.style.display = 'block';
+    const percentages = totals.map(minutes=>minutes / total * 100);
+    homeWeekdayChartInstance = new Chart(canvas.getContext('2d'), {
+      type:'pie',
+      data:{
+        labels:labels.map((label, index)=>`${label} — ${percentages[index].toFixed(1)}%`),
+        datasets:[{data:totals,backgroundColor:['#D9A441','#7DBB89','#6FA8DC','#E05A4E','#B58BD1','#E68A4E','#54B7AE'],borderColor:'#171a1f',borderWidth:2}]
+      },
+      options:{
+        responsive:true,
+        maintainAspectRatio:false,
+        plugins:{
+          legend:{position:'bottom',labels:{...SQUARE_CHART_LEGEND,color:'#F1EEF6',font:{family:'Inter'},padding:12}},
+          tooltip:{callbacks:{label:context=>`${labels[context.dataIndex]}: ${fmtHM(context.raw)} (${percentages[context.dataIndex].toFixed(1)}%)`}}
+        }
+      }
+    });
   }
 
   function renderHomeChart(){
@@ -4816,6 +4952,7 @@
           if(parts[0] === y && (parts[1]-1) === m) rvCount++;
         });
       });
+      rvCount += parseInt(monthlyImportedReturnVisitTotals[monthKey(y, m)], 10) || 0;
       rvData.push(rvCount);
     }
 
@@ -4920,6 +5057,194 @@
   document.getElementById('addCustomMinistryTypeBtn').addEventListener('click', addCustomMinistryType);
   customMinistryTypeInput.addEventListener('keydown', e=>{
     if(e.key === 'Enter'){ e.preventDefault(); addCustomMinistryType(); }
+  });
+
+  function downloadMinistryTemplate(monthly){
+    const status = document.getElementById('ministryImportStatus');
+    if(typeof XLSX === 'undefined'){
+      status.textContent = 'Excel tools could not load. Check your internet connection and try again.';
+      return;
+    }
+    const headers = monthly
+      ? ['Year','Month','Hour Type','Hours','Minutes','Return Visits']
+      : ['Year','Date','Hour Type','Hours','Minutes','Return Visit Name','Return Visits'];
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([headers]);
+    sheet['!cols'] = headers.map(header=>({wch:Math.max(header.length + 4, 14)}));
+    XLSX.utils.book_append_sheet(workbook, sheet, monthly ? 'Monthly Time' : 'Daily Time');
+    XLSX.writeFile(workbook, `wheat-${monthly ? 'monthly' : 'daily'}-time-template.xlsx`);
+    status.textContent = 'Template downloaded.';
+  }
+  document.getElementById('createMonthlyTemplateBtn').addEventListener('click', ()=>downloadMinistryTemplate(true));
+  document.getElementById('createDailyTemplateBtn').addEventListener('click', ()=>downloadMinistryTemplate(false));
+  document.getElementById('importMinistryFileBtn').addEventListener('click', ()=>document.getElementById('importMinistryFile').click());
+  document.getElementById('showPieChartsToggle').addEventListener('change', async event=>{
+    timeSettings.showPieCharts = event.target.checked;
+    await saveTimeSettings();
+    applyPieChartVisibility();
+  });
+
+  function importCell(row, headerMap, label){
+    const index = headerMap.get(label.toLowerCase());
+    return index === undefined ? '' : row[index];
+  }
+  function parseImportNumber(value, label, rowNumber, options){
+    if(value === '' || value === null || value === undefined) return 0;
+    const number = Number(value);
+    if(!Number.isFinite(number) || number < 0 ||
+       (options.integer && !Number.isSafeInteger(number)) ||
+       (options.max !== undefined && number > options.max)){
+      throw new Error(`Row ${rowNumber}: ${label} must be a non-negative${options.integer ? ' whole' : ''} number${options.max !== undefined ? ` no greater than ${options.max}` : ''}.`);
+    }
+    return number;
+  }
+  function parseImportYear(value, rowNumber){
+    const year = parseImportNumber(value, 'Year', rowNumber, {integer:true, max:9999});
+    if(year < 1000) throw new Error(`Row ${rowNumber}: enter a four-digit year.`);
+    return year;
+  }
+  function parseImportMonth(value, rowNumber){
+    if(typeof value === 'string' && value.trim() && !/^\d+$/.test(value.trim())){
+      const month = MONTH_NAMES.findIndex(name=>name.toLowerCase() === value.trim().toLowerCase());
+      if(month >= 0) return month + 1;
+    }
+    const month = parseImportNumber(value, 'Month', rowNumber, {integer:true, max:12});
+    if(month < 1) throw new Error(`Row ${rowNumber}: Month must be 1-12 or a month name.`);
+    return month;
+  }
+  function parseImportDate(value, year, rowNumber){
+    let date;
+    if(typeof value === 'number' && typeof XLSX !== 'undefined' && XLSX.SSF){
+      const parts = XLSX.SSF.parse_date_code(value);
+      if(parts) date = new Date(parts.y, parts.m - 1, parts.d);
+    } else if(value instanceof Date && !isNaN(value.getTime())){
+      date = new Date(value.getFullYear(), value.getMonth(), value.getDate());
+    } else {
+      const text = String(value || '').trim();
+      const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+      if(iso){
+        const parts = iso.slice(1).map(Number);
+        date = new Date(parts[0], parts[1]-1, parts[2]);
+        if(date.getFullYear() !== parts[0] || date.getMonth() !== parts[1]-1 || date.getDate() !== parts[2]) date = null;
+      } else if(text){
+        const parsed = new Date(text);
+        if(!isNaN(parsed.getTime())) date = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+      }
+    }
+    if(!date || isNaN(date.getTime()) || date.getFullYear() !== year){
+      throw new Error(`Row ${rowNumber}: Date must be a valid date in the Year column.`);
+    }
+    return dateKey(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+  function parseMinistryImport(rows){
+    if(!rows.length) throw new Error('The spreadsheet is empty.');
+    const headerMap = new Map();
+    rows[0].forEach((value, index)=>{
+      const label = String(value || '').trim().toLowerCase();
+      if(label) headerMap.set(label, index);
+    });
+    const has = label=>headerMap.has(label);
+    if(!has('year') || !has('hour type') || !has('hours') || !has('minutes') ||
+       !has('return visits') || (!has('month') && !has('date'))){
+      throw new Error('The spreadsheet headers do not match a WHEAT monthly or daily template.');
+    }
+    if(has('month') && has('date')) throw new Error('Use either the monthly template or the daily template, not both.');
+    const monthly = has('month');
+    if(!monthly && !has('return visit name')) throw new Error('The daily template must include a Return Visit Name column.');
+    const parsedRows = [];
+    for(let i=1; i<rows.length; i++){
+      const row = rows[i] || [];
+      if(row.every(value=>value === '' || value === null || value === undefined)) continue;
+      const rowNumber = i + 1;
+      const year = parseImportYear(importCell(row, headerMap, 'year'), rowNumber);
+      const hours = parseImportNumber(importCell(row, headerMap, 'hours'), 'Hours', rowNumber, {integer:true});
+      const minutes = parseImportNumber(importCell(row, headerMap, 'minutes'), 'Minutes', rowNumber, {integer:true, max:59});
+      const returnVisits = parseImportNumber(importCell(row, headerMap, 'return visits'), 'Return Visits', rowNumber, {integer:true});
+      const totalMinutes = hours*60 + minutes;
+      if(!Number.isSafeInteger(totalMinutes)) throw new Error(`Row ${rowNumber}: Hours and minutes are too large to import.`);
+      const enteredType = String(importCell(row, headerMap, 'hour type') || '').trim();
+      const type = ministryTypeOptions().find(option=>option.toLowerCase() === enteredType.toLowerCase()) || enteredType;
+      const rvName = monthly ? '' : String(importCell(row, headerMap, 'return visit name') || '').trim();
+      if(hours + minutes > 0 && !type) throw new Error(`Row ${rowNumber}: Hour Type is required when entering time.`);
+      if(returnVisits > 0 && !monthly && !rvName) throw new Error(`Row ${rowNumber}: Return Visit Name is required when Return Visits is greater than zero.`);
+      if(monthly){
+        const month = parseImportMonth(importCell(row, headerMap, 'month'), rowNumber);
+        parsedRows.push({monthly:true, key:monthKey(year, month-1), type, minutes:totalMinutes, returnVisits});
+      } else {
+        const key = parseImportDate(importCell(row, headerMap, 'date'), year, rowNumber);
+        parsedRows.push({monthly:false, key, type, minutes:totalMinutes, returnVisits, rvName});
+      }
+    }
+    if(!parsedRows.length) throw new Error('No data rows were found in the spreadsheet.');
+    return parsedRows;
+  }
+  async function importMinistryWorkbook(file){
+    const status = document.getElementById('ministryImportStatus');
+    status.textContent = 'Reading spreadsheet…';
+    try{
+      if(typeof XLSX === 'undefined') throw new Error('Excel tools could not load. Check your internet connection and try again.');
+      const workbook = XLSX.read(await file.arrayBuffer(), {type:'array', cellDates:true});
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      if(!sheet) throw new Error('The spreadsheet does not contain a worksheet.');
+      const rows = XLSX.utils.sheet_to_json(sheet, {header:1, raw:true, defval:''});
+      const importedRows = parseMinistryImport(rows);
+      const newTypes = new Set(timeSettings.customMinistryTypes);
+      const touchedContacts = new Map();
+      importedRows.forEach(row=>{
+        if(row.type && !MINISTRY_TYPES.includes(row.type)) newTypes.add(row.type);
+        if(row.monthly){
+          if(row.minutes > 0){
+            monthlyImportedActivities[row.key] = monthlyImportedActivities[row.key] || [];
+            monthlyImportedActivities[row.key].push({type:row.type, minutes:row.minutes});
+          }
+          monthlyImportedReturnVisitTotals[row.key] = (parseInt(monthlyImportedReturnVisitTotals[row.key], 10) || 0) + row.returnVisits;
+        } else {
+          if(row.minutes > 0){
+            const entry = timeEntries[row.key] || {activities:[], notes:''};
+            const activities = entryActivities(entry);
+            activities.push({type:row.type, hours:Math.floor(row.minutes/60), minutes:row.minutes%60});
+            const totalMinutes = activities.reduce((total, activity)=>total + activityMinutes(activity), 0);
+            timeEntries[row.key] = {hours:Math.floor(totalMinutes/60), minutes:totalMinutes%60, activities, notes:entry.notes || '', updatedAt:Date.now()};
+          }
+          if(row.returnVisits > 0){
+            let contact = order.map(id=>contacts[id]).find(candidate=>
+              String(candidate.name || '').trim().toLowerCase() === row.rvName.toLowerCase()
+            );
+            if(!contact){
+              contact = blankContact();
+              contact.name = row.rvName;
+              contacts[contact.id] = contact;
+              order.unshift(contact.id);
+            }
+            for(let count=0; count<row.returnVisits; count++){
+              const visit = blankRV();
+              visit.date = row.key;
+              contact.returnVisits.push(visit);
+            }
+            contact.updatedAt = Date.now();
+            touchedContacts.set(contact.id, contact);
+          }
+        }
+      });
+      timeSettings.customMinistryTypes = [...newTypes].filter(type=>!MINISTRY_TYPES.includes(type));
+      await Promise.all([saveTimeEntries(), saveTimeSettings(), saveMonthlyImportedData()]);
+      for(const contact of touchedContacts.values()){
+        await storageSet('rv-contact:' + contact.id, JSON.stringify(contact));
+      }
+      await persistIndex();
+      status.textContent = `Imported ${importedRows.length} row(s).`;
+      renderMinistrySettings();
+      if(views.home.classList.contains('active')) renderHome();
+      if(views.time.classList.contains('active')) renderCalendar();
+    }catch(error){
+      console.error('Could not import ministry spreadsheet:', error);
+      status.textContent = error.message || 'Could not import the spreadsheet.';
+    }
+  }
+  document.getElementById('importMinistryFile').addEventListener('change', async event=>{
+    const file = event.target.files && event.target.files[0];
+    if(file) await importMinistryWorkbook(file);
+    event.target.value = '';
   });
 
   function newRole(){
