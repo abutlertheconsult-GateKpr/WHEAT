@@ -32,6 +32,8 @@ Publishing an update
 
 Import ministry time and return visits from **Settings → Import Time & Return Visits**. Create either a monthly template (`Year`, `Month`, `Hour Type`, `Hours`, `Minutes`, `Return Visits`) or a daily template (`Year`, `Date`, `Hour Type`, `Hours`, `Minutes`, `Return Visit Name`, `Return Visits`), fill in rows, and import the workbook. Custom hour types are added automatically; daily return visits are added to an existing matching contact or a new contact is created. Monthly totals are stored by month because they do not have individual dates.
 
+Create a separate return-visit contact template with `First Name`, `Last Name`, `Address`, and `Initial Visit Date` to add or update contacts in bulk. The initial visit date is saved as the contact's Initial Call Date.
+
 The Home ministry-type and hours-by-day pie charts are shown by default. Toggle **Show all pie charts** in Settings to hide or show them.
 
 If you want, I can prepare the exact push commands or walk you through using the VS Code/GitHub Desktop UI to publish.
